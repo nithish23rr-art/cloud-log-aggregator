@@ -1,15 +1,57 @@
 {% extends "base.html" %}
-{% block title %}404 — Not found{% endblock %}
+{% block title %}404 — Page Not Found{% endblock %}
+
 {% block content %}
-<main class="min-h-screen grid place-items-center p-5"><div class="glass p-8 max-w-md w-full text-center">
-  <div class="text-6xl font-bold text-cyan-400">404</div>
-  <h1 class="mt-2 text-xl font-semibold text-white">This page does not exist</h1>
-  <p class="text-sm text-slate-400 mt-2">The address may be mistyped or the resource was moved.</p>
-  <pre class="mt-4 text-left text-xs bg-black/40 rounded p-3 text-emerald-300 overflow-x-auto">$ diagnostics
-path    : {{ request.path }}
-method  : {{ request.method }}
-cluster : Mumbai (reachable)
-auth    : {{ 'signed in' if current_user.is_authenticated else 'signed out' }}</pre>
-  <a href="/" class="btn inline-block mt-5">Back to dashboard</a>
-</div></main>
+<main class="min-h-screen grid place-items-center px-4 py-12 relative overflow-hidden">
+  <!-- Subtle ambient glow -->
+  <div class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-96 rounded-full bg-cyan-500/10 blur-3xl"></div>
+
+  <div class="glass relative w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900/70 p-8 shadow-2xl backdrop-blur-xl text-center">
+    
+    <!-- Status Badge -->
+    <div class="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs font-medium text-cyan-300">
+      <span class="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+      HTTP 404 • Route Unresolved
+    </div>
+
+    <!-- Error Code & Heading -->
+    <div class="mt-4 text-7xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 to-cyan-500">
+      404
+    </div>
+    <h1 class="mt-3 text-xl font-semibold text-white">
+      This page does not exist
+    </h1>
+    <p class="mt-2 text-sm text-slate-400 leading-relaxed">
+      The endpoint or resource you requested could not be found. It may have been moved, deleted, or the URL might have a typo.
+    </p>
+
+    <!-- Terminal Diagnostics Box -->
+    <div class="mt-6 rounded-xl border border-white/10 bg-black/50 p-4 text-left font-mono text-xs shadow-inner">
+      <div class="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5 text-[11px] text-slate-500">
+        <span>diagnostics.log</span>
+        <span class="text-emerald-400/80">● active</span>
+      </div>
+      <pre class="text-emerald-300 overflow-x-auto leading-relaxed whitespace-pre-wrap break-all">$ inspect --route
+path    : {{ request.path if request is defined else '/unknown' }}
+method  : {{ request.method if request is defined else 'GET' }}
+{% if current_user is defined and current_user.is_authenticated -%}
+cluster : ap-south-1 (reachable)
+session : authenticated ({{ current_user.email if current_user.email is defined else 'active' }})
+{%- else -%}
+session : unauthenticated (guest)
+{%- endif %}</pre>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+      <a href="{{ url_for('index') }}" class="btn w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-5 py-2.5 text-sm transition">
+        <span>←</span> Back to dashboard
+      </a>
+      <button type="button" onclick="history.back()" class="w-full sm:w-auto rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white px-5 py-2.5 text-sm font-medium transition">
+        Previous page
+      </button>
+    </div>
+
+  </div>
+</main>
 {% endblock %}

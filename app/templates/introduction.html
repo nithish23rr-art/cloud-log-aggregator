@@ -1,31 +1,454 @@
 {% extends "base.html" %}
-{% block title %}M&K Nexus Cloud — Zero-Trust Log Intelligence{% endblock %}
+{% block title %}M&K Nexus Cloud — Zero-Trust Log Intelligence & Observability Platform{% endblock %}
+
 {% block content %}
-<header class="max-w-6xl mx-auto flex items-center justify-between p-5">
-  <div class="flex items-center gap-2 font-semibold"><i data-lucide="shield-check" class="text-cyan-400"></i> M&amp;K Nexus Cloud</div>
-  <nav class="flex gap-3"><a href="{{ url_for('login') }}" class="btn2">Sign in</a><a href="{{ url_for('signup') }}" class="btn">Create account</a></nav>
-</header>
-<section class="max-w-6xl mx-auto px-5 pt-20 pb-16 text-center">
-  <span class="inline-flex items-center gap-2 text-xs px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/30"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> All clusters operational</span>
-  <h1 class="mt-6 text-4xl md:text-6xl font-bold tracking-tight text-white">See every threat across every cluster, as it happens.</h1>
-  <p class="mt-5 text-slate-400 max-w-2xl mx-auto">Ingest logs from Mumbai, London and Singapore into one zero-trust vault. Score threats with AI and alert your team in seconds.</p>
-  <div class="mt-8 flex justify-center gap-3"><a href="{{ url_for('signup') }}" class="btn">Start monitoring</a><a href="{{ url_for('login') }}" class="btn2">Open console</a></div>
-</section>
-<section class="max-w-6xl mx-auto px-5 grid md:grid-cols-3 gap-4">
-  {% for city, lat in [('Mumbai','Core cluster · 14ms mesh'),('London','EU compliance cluster'),('Singapore','APAC edge cluster')] %}
-  <div class="glass p-5"><i data-lucide="server" class="text-cyan-400"></i><h3 class="mt-3 font-semibold text-white">{{ city }}</h3><p class="text-sm text-slate-400">{{ lat }}</p></div>
-  {% endfor %}
-</section>
-<section class="max-w-6xl mx-auto px-5 py-14 grid md:grid-cols-3 gap-4">
-  {% for ic, t, d in [
-   ('activity','Live log stream','New logs appear instantly over WebSockets.'),
-   ('brain-circuit','AI threat scoring','Scores from 0.0 to 10.0 with automatic summaries.'),
-   ('mail-warning','Instant alerts','Critical and security logs email your developers.'),
-   ('lock-keyhole','Quantum Vault','Passwords and API keys are masked before storage.'),
-   ('upload-cloud','Log Hub','Clients upload .log files with their API key.'),
-   ('file-down','Compliance reports','Export audit-ready CSV in one click.')] %}
-  <div class="glass p-5"><i data-lucide="{{ ic }}" class="text-emerald-400"></i><h3 class="mt-3 font-semibold text-white">{{ t }}</h3><p class="text-sm text-slate-400 mt-1">{{ d }}</p></div>
-  {% endfor %}
-</section>
-<footer class="text-center text-xs text-slate-500 pb-8">© M&amp;K Nexus Cloud</footer>
+<div class="relative overflow-hidden">
+  <!-- Ambient Background Mesh & Glows -->
+  <div class="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 h-[30rem] w-[56rem] rounded-full bg-cyan-500/10 blur-3xl"></div>
+  <div class="pointer-events-none absolute top-[32rem] right-0 h-96 w-96 rounded-full bg-emerald-500/5 blur-3xl"></div>
+
+  <!-- STICKY ENTERPRISE NAVIGATION BAR -->
+  <header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/85 border-b border-white/10">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4 px-4 sm:px-6 py-3.5">
+      <!-- Brand Identity -->
+      <a href="/" class="flex items-center gap-2.5 font-bold text-white tracking-tight group">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-400 shadow-inner group-hover:border-cyan-400/60 transition">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <span class="text-base sm:text-lg">M&amp;K Nexus Cloud</span>
+          <span class="hidden sm:inline-block ml-2 font-mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-400/20">
+            ENTERPRISE v3.4
+          </span>
+        </div>
+      </a>
+
+      <!-- Center Anchor Navigation -->
+      <nav class="hidden lg:flex items-center gap-6 text-xs font-medium text-slate-400">
+        <a href="#telemetry-demo" class="hover:text-white transition">Live Sandbox</a>
+        <a href="#mesh-network" class="hover:text-white transition">Global Mesh</a>
+        <a href="#capabilities" class="hover:text-white transition">SecOps Engine</a>
+        <a href="#api-quickstart" class="hover:text-white transition">SDK &amp; Ingestion</a>
+        <a href="{{ url_for('complaint') }}" class="hover:text-cyan-300 transition">Incident Support</a>
+      </nav>
+
+      <!-- Auth & Action Buttons -->
+      <div class="flex items-center gap-2.5 text-xs sm:text-sm">
+        <a href="{{ url_for('complaint') }}" class="lg:hidden btn2 text-xs py-1.5 px-3">Support</a>
+        <a href="{{ url_for('login') }}" class="btn2 text-xs py-1.5 px-3.5">Sign in</a>
+        <a href="{{ url_for('signup') }}" class="btn text-xs py-1.5 px-4 inline-flex items-center gap-1.5">
+          <span>Create account</span>
+          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- HERO SECTION WITH LIVE TELEMETRY TERMINAL PREVIEW -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-12 lg:pt-16 lg:pb-16">
+    <div class="grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+      <!-- Left Column: Value Proposition -->
+      <div class="lg:col-span-6 text-center lg:text-left space-y-5">
+        <div class="inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>MUM · LON · SIN CLUSTERS OPERATIONAL</span>
+        </div>
+
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.12]">
+          Real-time log intelligence &amp; <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">zero-trust threat triage.</span>
+        </h1>
+
+        <p class="text-sm sm:text-base text-slate-400 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+          Unify high-velocity logs across <strong class="text-slate-200">Mumbai</strong>, <strong class="text-slate-200">London</strong>, and <strong class="text-slate-200">Singapore</strong>. Scrub credentials in flight, compute AI anomaly scores from <code class="text-cyan-300">0.00</code> to <code class="text-rose-300">1.00</code>, and dispatch automated alerts in milliseconds.
+        </p>
+
+        <!-- Primary CTAs -->
+        <div class="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-3">
+          <a href="{{ url_for('signup') }}" class="btn px-6 py-3 text-sm inline-flex items-center gap-2 shadow-lg shadow-cyan-500/20">
+            <i data-lucide="rocket" class="w-4 h-4"></i>
+            <span>Deploy Free Workspace</span>
+          </a>
+          <a href="{{ url_for('login') }}" class="btn2 px-6 py-3 text-sm inline-flex items-center gap-2">
+            <i data-lucide="terminal" class="w-4 h-4 text-cyan-400"></i>
+            <span>Launch Console</span>
+          </a>
+        </div>
+
+        <!-- Compliance & Architecture Badges -->
+        <div class="pt-3 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-[11px] font-mono text-slate-500">
+          <span class="inline-flex items-center gap-1.5"><i data-lucide="shield" class="w-3.5 h-3.5 text-cyan-400"></i> Auto PII Masking</span>
+          <span class="inline-flex items-center gap-1.5"><i data-lucide="cpu" class="w-3.5 h-3.5 text-emerald-400"></i> Sub-200ms AI Scoring</span>
+          <span class="inline-flex items-center gap-1.5"><i data-lucide="file-check" class="w-3.5 h-3.5 text-cyan-400"></i> SOC2 / GDPR CSV Export</span>
+        </div>
+      </div>
+
+      <!-- Right Column: Interactive Live Telemetry & Inspector Window -->
+      <div id="telemetry-demo" class="lg:col-span-6">
+        <div class="glass overflow-hidden shadow-2xl border border-white/15">
+          <!-- Window Top Bar with Mode Switcher -->
+          <div class="px-4 py-2.5 bg-white/[0.03] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="h-2.5 w-2.5 rounded-full bg-rose-500/80"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-amber-400/80"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-400/80"></span>
+              <span class="ml-2 font-mono text-[11px] text-slate-400">nexus-observability-stream</span>
+            </div>
+
+            <!-- Interactive Mode Tabs -->
+            <div class="flex items-center gap-1 font-mono text-[10px]" id="demoTabs">
+              <button type="button" data-mode="stream" class="demo-tab active px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">Live Feed</button>
+              <button type="button" data-mode="vault" class="demo-tab px-2 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10 hover:text-white">Vault Masking</button>
+              <button type="button" data-mode="triage" class="demo-tab px-2 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10 hover:text-white">AI Triage</button>
+            </div>
+          </div>
+
+          <!-- Mode 1: Simulated Live Stream Feed -->
+          <div id="mode-stream" class="demo-panel p-4 bg-black/65 font-mono text-xs space-y-2.5 h-72 overflow-hidden">
+            <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2.5">
+              <div class="flex items-center justify-between text-[10px] text-slate-500">
+                <span>MUM-CORE-01 • Auth-Service • #MK-TRC-901</span>
+                <span class="text-emerald-400">THREAT 0.01</span>
+              </div>
+              <div class="text-slate-300 mt-1">[INFO] Operator session verified via TLS 1.3 handshake</div>
+            </div>
+
+            <div class="rounded-lg border border-amber-400/20 bg-amber-500/[0.06] p-2.5">
+              <div class="flex items-center justify-between text-[10px] text-amber-300/80">
+                <span>LON-EU-02 • API-Gateway • #MK-TRC-902</span>
+                <span class="text-amber-300">THREAT 0.48</span>
+              </div>
+              <div class="text-amber-200 mt-1">[WARNING] Elevated p99 latency (312ms) on /v3/hub/ingest</div>
+            </div>
+
+            <div class="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5">
+              <div class="flex items-center justify-between text-[10px] text-rose-300">
+                <span>SIN-EDGE-03 • Vault-Guard • #MK-TRC-903</span>
+                <span class="font-bold text-rose-300">THREAT 0.98</span>
+              </div>
+              <div class="text-rose-200 mt-1">[CRITICAL] SQLi signature blocked; alert dispatched to SecOps</div>
+            </div>
+          </div>
+
+          <!-- Mode 2: Quantum Vault Redaction Comparison -->
+          <div id="mode-vault" class="demo-panel hidden p-4 bg-black/65 font-mono text-xs space-y-3 h-72 overflow-y-auto">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-rose-400 mb-1">Raw Incoming Payload (Before Vault)</div>
+              <div class="rounded-lg border border-rose-500/25 bg-rose-500/10 p-2.5 text-rose-200 break-all">
+                POST /v1/auth user=admin@corp.io password=Sup3rS3cr3t! api_key=mk_live_89f7a6d5c4
+              </div>
+            </div>
+            <div class="flex items-center justify-center text-cyan-400 text-[11px]">
+              ↓ Quantum Vault In-Memory Scrubbing (0.3ms) ↓
+            </div>
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-emerald-400 mb-1">Stored Immutable Record (Zero-Trust Vault)</div>
+              <div class="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-2.5 text-emerald-200 break-all">
+                POST /v1/auth user=admin@corp.io password=[REDACTED] api_key=[REDACTED] trace=#MK-TRC-8841
+              </div>
+            </div>
+          </div>
+
+          <!-- Mode 3: AI Threat Triage Breakdown -->
+          <div id="mode-triage" class="demo-panel hidden p-4 bg-black/65 font-mono text-xs space-y-2.5 h-72 overflow-y-auto">
+            <div class="rounded-lg border border-cyan-400/25 bg-cyan-500/10 p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-cyan-300 font-semibold">AI Root-Cause Analysis</span>
+                <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px]">SEVERITY: CRITICAL (0.98)</span>
+              </div>
+              <p class="text-slate-200 leading-relaxed">
+                Detected 42 failed authentication bursts from IP 185.220.x.x targeting /api/v2/ingest-logs within 10 seconds.
+              </p>
+              <div class="pt-1 border-t border-white/10 text-[11px] text-emerald-300">
+                → Routed to: <strong>SecOps-IAM</strong> · Action: Auto-throttled subnet &amp; generated #MK-TRC-903
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Telemetry Metrics Bar -->
+          <div class="px-4 py-2.5 bg-white/[0.02] border-t border-white/10 grid grid-cols-3 text-[11px] font-mono text-slate-400">
+            <div>Throughput: <strong class="text-cyan-300">12.4k ev/s</strong></div>
+            <div class="text-center">Vault: <strong class="text-emerald-400">ACTIVE</strong></div>
+            <div class="text-right">Buffer: <strong class="text-white">0% drop</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DATA-DENSE TELEMETRY BENCHMARK RIBBON -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 pb-12">
+    <div class="glass p-5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+      <div class="px-2">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Core Mesh Latency</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span class="text-2xl sm:text-3xl font-bold font-mono text-cyan-300">14ms</span>
+          <span class="text-xs font-mono text-emerald-400">p95 global</span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1">Direct peering across APAC &amp; EU</p>
+      </div>
+
+      <div class="px-2 pt-3 sm:pt-0 sm:pl-6">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Credential Redaction</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span class="text-2xl sm:text-3xl font-bold font-mono text-emerald-300">100%</span>
+          <span class="text-xs font-mono text-slate-400">pre-storage</span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1">Zero plaintext secrets persisted</p>
+      </div>
+
+      <div class="px-2 pt-3 lg:pt-0 lg:pl-6">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">AI Triage Inference</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span class="text-2xl sm:text-3xl font-bold font-mono text-white">&lt;180ms</span>
+          <span class="text-xs font-mono text-cyan-400">per batch</span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1">Automated severity &amp; team routing</p>
+      </div>
+
+      <div class="px-2 pt-3 lg:pt-0 lg:pl-6">
+        <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Platform Availability</div>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span class="text-2xl sm:text-3xl font-bold font-mono text-amber-300">99.99%</span>
+          <span class="text-xs font-mono text-emerald-400">SLA</span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-1">Redundant multi-cluster failover</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- GLOBAL MULTI-REGION MESH SECTION -->
+  <section id="mesh-network" class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-2">
+      <div>
+        <div class="text-xs font-mono text-cyan-400 uppercase tracking-wider">Global Infrastructure</div>
+        <h2 class="text-xl sm:text-2xl font-bold text-white mt-1">Multi-Region Ingestion &amp; Compliance Mesh</h2>
+      </div>
+      <span class="text-xs font-mono text-slate-400">Anycast routing • Cross-region trace correlation</span>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-4">
+      {% for city, code, lat, load, desc in [
+        ('Mumbai', 'ap-south-1', '14ms mesh', '38% load', 'Primary core ingestion hub with automated PII & credential vaulting.'),
+        ('London', 'eu-west-2', '22ms mesh', '44% load', 'EU compliance cluster engineered for strict data residency & audit logs.'),
+        ('Singapore', 'ap-southeast-1', '18ms mesh', '31% load', 'High-throughput APAC edge node with instant WebSocket fan-out.')
+      ] %}
+      <div class="glass p-5 hover:border-cyan-400/30 transition group space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/20 bg-cyan-500/10 text-cyan-400 group-hover:scale-105 transition">
+            <i data-lucide="server" class="w-5 h-5"></i>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="font-mono text-[10px] text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">{{ load }}</span>
+            <span class="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/20 px-2.5 py-0.5 rounded-full">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              {{ lat }}
+            </span>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-baseline justify-between">
+            <h3 class="font-bold text-white text-lg">{{ city }}</h3>
+            <span class="font-mono text-xs text-slate-500">{{ code }}</span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">{{ desc }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- ENTERPRISE CAPABILITIES GRID -->
+  <section id="capabilities" class="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-2">
+      <div>
+        <div class="text-xs font-mono text-emerald-400 uppercase tracking-wider">Platform Architecture</div>
+        <h2 class="text-xl sm:text-2xl font-bold text-white mt-1">Unified SecOps &amp; Observability Stack</h2>
+      </div>
+      <span class="text-xs font-mono text-slate-400">6 integrated telemetry engines</span>
+    </div>
+
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {% for ic, tag, t, d in [
+        ('activity', 'REAL-TIME', 'Live WebSocket Log Stream', 'Sub-second event delivery over persistent WebSockets with pause, queue, and trace inspection.'),
+        ('brain-circuit', 'AI ENGINE', 'Automated Threat Scoring', 'Continuous anomaly scoring from 0.00 to 1.00 with instant root-cause summaries and team routing.'),
+        ('mail-warning', 'ALERTING', 'Instant Incident Dispatch', 'Critical and security events automatically trigger developer email alerts and triage tickets.'),
+        ('lock-keyhole', 'ZERO-TRUST', 'Quantum Vault Redaction', 'Sensitive keys like password= and api_key= are scrubbed in memory before persistent storage.'),
+        ('upload-cloud', 'LOG HUB v3', 'API & Batch File Ingestion', 'Stream logs programmatically via X-API-Key or upload raw .log and .txt archives for batch triage.'),
+        ('file-down', 'GOVERNANCE', 'One-Click Compliance CSV', 'Generate audit-ready compliance reports with trace IDs and severity breakdowns in a single click.')
+      ] %}
+      <div class="glass p-5 hover:border-white/20 transition flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-400/20 bg-emerald-500/10 text-emerald-400">
+              <i data-lucide="{{ ic }}" class="w-5 h-5"></i>
+            </div>
+            <span class="font-mono text-[10px] tracking-wider text-slate-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
+              {{ tag }}
+            </span>
+          </div>
+          <h3 class="font-semibold text-white text-base">{{ t }}</h3>
+          <p class="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">{{ d }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- MULTI-LANGUAGE DEVELOPER SDK & API INGESTION -->
+  <section id="api-quickstart" class="max-w-7xl mx-auto px-4 sm:px-6 pb-14">
+    <div class="glass p-6 sm:p-8 grid lg:grid-cols-12 gap-6 items-center">
+      <div class="lg:col-span-5 space-y-3.5">
+        <div class="inline-flex items-center gap-1.5 text-xs font-mono text-cyan-400">
+          <i data-lucide="code-2" class="w-4 h-4"></i>
+          <span>MULTI-STACK INTEGRATION</span>
+        </div>
+        <h3 class="text-xl sm:text-2xl font-bold text-white">Ingest from any runtime in seconds</h3>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed">
+          Connect Python microservices, Linux syslog daemons, or Docker containers using your workspace <code class="text-cyan-300">X-API-Key</code>.
+        </p>
+        <div class="pt-1 flex flex-wrap gap-2">
+          <a href="{{ url_for('signup') }}" class="btn text-xs inline-flex items-center gap-1.5">
+            <span>Get API Key</span>
+            <i data-lucide="key" class="w-3.5 h-3.5"></i>
+          </a>
+          <a href="{{ url_for('login') }}" class="btn2 text-xs">Open Log Hub</a>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7">
+        <div class="rounded-xl border border-white/10 bg-black/75 overflow-hidden">
+          <div class="px-4 py-2 border-b border-white/10 flex items-center justify-between text-[11px] font-mono">
+            <div class="flex items-center gap-1.5" id="sdkTabs">
+              <button type="button" data-sdk="curl" class="sdk-tab active px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">cURL</button>
+              <button type="button" data-sdk="python" class="sdk-tab px-2.5 py-1 rounded bg-white/5 text-slate-400 border border-white/10 hover:text-white">Python</button>
+              <button type="button" data-sdk="docker" class="sdk-tab px-2.5 py-1 rounded bg-white/5 text-slate-400 border border-white/10 hover:text-white">Docker</button>
+            </div>
+            <button type="button" id="copySdkBtn" class="text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1">
+              <i data-lucide="copy" class="w-3 h-3"></i>
+              <span>Copy</span>
+            </button>
+          </div>
+          <pre id="sdkCode" class="p-4 font-mono text-xs text-emerald-300 overflow-x-auto leading-relaxed">curl -X POST https://nexus.mkcloud.io/api/v3/hub/ingest \
+  -H "X-API-Key: mk_live_98a7f6d5e4c3b2a1" \
+  -F "file=@/var/log/nginx/access.log"</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BOTTOM CTA BANNER -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+    <div class="glass p-8 sm:p-10 text-center space-y-5 border border-cyan-400/20 bg-gradient-to-b from-cyan-500/[0.06] to-transparent">
+      <h2 class="text-2xl sm:text-3xl font-bold text-white">Ready to secure your cloud telemetry?</h2>
+      <p class="text-xs sm:text-sm text-slate-400 max-w-xl mx-auto">
+        Deploy zero-trust log monitoring across Mumbai, London, and Singapore in minutes. Free tier included for developers and startups.
+      </p>
+      <div class="flex flex-wrap justify-center gap-3 pt-1">
+        <a href="{{ url_for('signup') }}" class="btn px-6 py-2.5 text-sm">Create Free Workspace</a>
+        <a href="{{ url_for('complaint') }}" class="btn2 px-6 py-2.5 text-sm">Contact Incident Support</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ENTERPRISE FOOTER -->
+  <footer class="border-t border-white/10 bg-slate-950/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+      <div class="flex items-center gap-2 text-slate-400 font-medium">
+        <i data-lucide="shield-check" class="w-4 h-4 text-cyan-400"></i>
+        <span>&copy; 2026 M&amp;K Nexus Cloud. Zero-Trust Telemetry Architecture.</span>
+      </div>
+      <div class="flex items-center gap-5">
+        <a href="{{ url_for('login') }}" class="hover:text-slate-300 transition">Console Login</a>
+        <a href="{{ url_for('signup') }}" class="hover:text-slate-300 transition">Register</a>
+        <a href="{{ url_for('complaint') }}" class="hover:text-slate-300 transition">Report Incident</a>
+      </div>
+    </div>
+  </footer>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    // 1. Hero Sandbox Mode Switcher (Live Feed / Vault Masking / AI Triage)
+    var demoTabs = document.querySelectorAll('.demo-tab');
+    var demoPanels = document.querySelectorAll('.demo-panel');
+    demoTabs.forEach(function(tab) {
+      tab.addEventListener('click', function() {
+        var mode = tab.dataset.mode;
+        demoTabs.forEach(function(t) {
+          t.className = 'demo-tab px-2 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10 hover:text-white';
+        });
+        tab.className = 'demo-tab active px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30';
+
+        demoPanels.forEach(function(p) {
+          p.classList.toggle('hidden', p.id !== 'mode-' + mode);
+        });
+      });
+    });
+
+    // 2. SDK Code Snippet Switcher (cURL / Python / Docker)
+    var sdkSnippets = {
+      curl: 'curl -X POST https://nexus.mkcloud.io/api/v3/hub/ingest \\\n  -H "X-API-Key: mk_live_98a7f6d5e4c3b2a1" \\\n  -F "file=@/var/log/nginx/access.log"',
+      python: 'import requests\n\nres = requests.post(\n    "https://nexus.mkcloud.io/api/v3/hub/ingest",\n    headers={"X-API-Key": "mk_live_98a7f6d5e4c3b2a1"},\n    files={"file": open("/var/log/app.log", "rb")}\n)\nprint(res.json()["cluster_threat_index"])',
+      docker: 'docker run -d --name nexus-agent \\\n  -e NEXUS_API_KEY="mk_live_98a7f6d5e4c3b2a1" \\\n  -e NEXUS_REGION="ap-south-1" \\\n  -v /var/log:/logs:ro \\\n  mknexus/log-forwarder:latest'
+    };
+
+    var sdkTabs = document.querySelectorAll('.sdk-tab');
+    var sdkCode = document.getElementById('sdkCode');
+    var copySdkBtn = document.getElementById('copySdkBtn');
+
+    sdkTabs.forEach(function(tab) {
+      tab.addEventListener('click', function() {
+        var lang = tab.dataset.sdk;
+        sdkTabs.forEach(function(t) {
+          t.className = 'sdk-tab px-2.5 py-1 rounded bg-white/5 text-slate-400 border border-white/10 hover:text-white';
+        });
+        tab.className = 'sdk-tab active px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-400/30';
+        if (sdkCode && sdkSnippets[lang]) {
+          sdkCode.textContent = sdkSnippets[lang];
+        }
+      });
+    });
+
+    if (copySdkBtn && sdkCode) {
+      copySdkBtn.addEventListener('click', function() {
+        navigator.clipboard.writeText(sdkCode.textContent.trim()).then(function() {
+          if (window.Nexus) Nexus.toast('SDK snippet copied to clipboard.', 'success');
+        });
+      });
+    }
+
+    // 3. Simulated Live Telemetry Ticker in Hero Preview
+    var feed = document.getElementById('mode-stream');
+    var sampleEvents = [
+      { node: 'MUM-CORE-01 • Auth-Service • #MK-TRC-904', score: '0.01', cls: 'border-white/5 bg-white/[0.02] text-slate-300', badge: 'text-emerald-400', msg: '[INFO] Session key rotated via Quantum Vault' },
+      { node: 'LON-EU-02 • Billing-Worker • #MK-TRC-905', score: '0.02', cls: 'border-white/5 bg-white/[0.02] text-slate-300', badge: 'text-emerald-400', msg: '[INFO] Compliance audit snapshot exported to S3' },
+      { node: 'SIN-EDGE-03 • Ingress-Proxy • #MK-TRC-906', score: '0.52', cls: 'border-amber-400/20 bg-amber-500/[0.06] text-amber-200', badge: 'text-amber-300', msg: '[WARNING] Rate limit threshold at 82% for tenant #409' },
+      { node: 'MUM-CORE-01 • DB-Cluster • #MK-TRC-907', score: '0.01', cls: 'border-white/5 bg-white/[0.02] text-slate-300', badge: 'text-emerald-400', msg: '[INFO] Read-replica replication lag < 4ms' }
+    ];
+    var idx = 0;
+
+    if (feed) {
+      setInterval(function() {
+        if (feed.classList.contains('hidden')) return;
+        var ev = sampleEvents[idx % sampleEvents.length];
+        idx++;
+        var card = document.createElement('div');
+        card.className = 'rounded-lg border p-2.5 transition-all duration-300 ' + ev.cls;
+        card.innerHTML =
+          '<div class="flex items-center justify-between text-[10px] text-slate-400">' +
+          '<span>' + ev.node + '</span>' +
+          '<span class="' + ev.badge + '">THREAT ' + ev.score + '</span>' +
+          '</div>' +
+          '<div class="mt-1">' + ev.msg + '</div>';
+
+        feed.prepend(card);
+        if (feed.children.length > 3) {
+          feed.removeChild(feed.lastElementChild);
+        }
+      }, 3000);
+    }
+  });
+</script>
 {% endblock %}

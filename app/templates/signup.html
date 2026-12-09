@@ -1,24 +1,763 @@
 {% extends "base.html" %}
-{% block title %}Create account — M&K Nexus Cloud{% endblock %}
+{% block title %}Enterprise Workspace Provisioning — M&K Nexus Cloud{% endblock %}
+
 {% block content %}
-<main class="min-h-screen grid place-items-center p-5">
-  <form method="POST" action="{{ url_for('signup') }}" id="f" class="glass p-8 w-full max-w-sm space-y-4">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="text-center"><i data-lucide="user-plus" class="mx-auto text-emerald-400 w-9 h-9"></i><h1 class="mt-2 text-xl font-semibold text-white">Create your account</h1></div>
-    <div><label class="text-xs text-slate-400">Username (3+ characters)</label><input class="inp mt-1" name="username" required minlength="3"></div>
-    <div><label class="text-xs text-slate-400">Email</label><input class="inp mt-1" type="email" name="email" required></div>
-    <div><label class="text-xs text-slate-400">Role</label><select class="inp mt-1" name="role" required><option value="Admin">Admin</option><option value="User">User</option></select></div>
-    <div><label class="text-xs text-slate-400">Password</label><input id="p1" class="inp mt-1" type="password" name="password" required minlength="8"><div class="h-1 mt-2 rounded bg-white/10"><div id="bar" class="h-1 rounded bg-red-500 w-0 transition-all"></div></div></div>
-    <div><label class="text-xs text-slate-400">Confirm password</label><input id="p2" class="inp mt-1" type="password" required></div>
-    <p id="err" class="text-xs text-red-400 hidden">Passwords do not match.</p>
-    <button class="btn w-full">Create account</button>
-    <p class="text-xs text-center text-slate-400">Already registered? <a class="text-cyan-300" href="{{ url_for('login') }}">Sign in</a></p>
-  </form>
+<main class="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-10">
+  <!-- Ambient Background Glows -->
+  <div class="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl"></div>
+  <div class="pointer-events-none absolute bottom-0 right-1/4 h-80 w-80 rounded-full bg-cyan-500/10 blur-3xl"></div>
+
+  <div class="w-full max-w-6xl grid lg:grid-cols-12 gap-8 items-center">
+
+    <!-- LEFT COLUMN: LIVE PROVISIONING TELEMETRY & WORKSPACE SPECS -->
+    <section class="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-5 pr-2">
+      <div class="space-y-3.5">
+        <a href="/" class="inline-flex items-center gap-2.5 font-bold text-white tracking-tight">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-400 shadow-inner">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span class="text-lg">M&amp;K Nexus Cloud</span>
+            <span class="ml-2 font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-400/20">
+              IAM PROVISIONER v3.4
+            </span>
+          </div>
+        </a>
+
+        <h2 class="text-3xl font-extrabold text-white tracking-tight leading-tight pt-1">
+          Provision your zero-trust vault in <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">under 60 seconds.</span>
+        </h2>
+
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Deploy an isolated observability workspace with real-time WebSocket streaming, automatic PII redaction, and AI threat scoring across Mumbai, London, and Singapore.
+        </p>
+      </div>
+
+      <!-- Live Provisioning Readiness Tracker -->
+      <div class="glass p-4 space-y-3 border border-white/10 font-mono text-xs">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-slate-400">WORKSPACE READINESS</span>
+          <span id="readinessPct" class="text-cyan-300 font-bold">0% READY</span>
+        </div>
+
+        <div class="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+          <div id="readinessBar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+          <div id="stepUser" class="rounded-lg bg-black/40 border border-white/5 px-2.5 py-1.5 text-slate-400 flex items-center gap-1.5">
+            <span>○</span><span>Operator Handle</span>
+          </div>
+          <div id="stepEmail" class="rounded-lg bg-black/40 border border-white/5 px-2.5 py-1.5 text-slate-400 flex items-center gap-1.5">
+            <span>○</span><span>Verified Email</span>
+          </div>
+          <div id="stepPwd" class="rounded-lg bg-black/40 border border-white/5 px-2.5 py-1.5 text-slate-400 flex items-center gap-1.5">
+            <span>○</span><span>High-Entropy Key</span>
+          </div>
+          <div id="stepPolicy" class="rounded-lg bg-black/40 border border-white/5 px-2.5 py-1.5 text-slate-400 flex items-center gap-1.5">
+            <span>○</span><span>Zero-Trust Terms</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Included Free Workspace Tier Specs -->
+      <div class="glass p-4 space-y-2.5 border border-white/10 font-mono text-[11px]">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">CRYPTOGRAPHIC &amp; MESH SPECS</span>
+          <span class="text-emerald-400">FREE TIER ACTIVE</span>
+        </div>
+        <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+          <span class="text-slate-400">Target Cluster</span>
+          <span id="previewClusterBadge" class="text-cyan-300">ap-south-1 (Mumbai)</span>
+        </div>
+        <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+          <span class="text-slate-400">Live SHA-256 Key Hash</span>
+          <span id="shaPreview" class="text-amber-300">Awaiting password...</span>
+        </div>
+        <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+          <span class="text-slate-400">Provisioned Handle</span>
+          <span id="previewHandle" class="text-emerald-300">@operator</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: WORKSPACE REGISTRATION CONSOLE -->
+    <section class="lg:col-span-7 w-full max-w-md mx-auto">
+      <!-- Top Navigation Bar -->
+      <div class="mb-3 flex items-center justify-between text-xs text-slate-400">
+        <a href="/" class="inline-flex items-center gap-1.5 hover:text-cyan-300 transition">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          <span>Back to platform</span>
+        </a>
+        <span class="font-mono text-[11px] text-emerald-400/90 inline-flex items-center gap-1.5">
+          <i data-lucide="lock" class="w-3 h-3"></i>
+          <span>TLS 1.3 • Quantum Vault</span>
+        </span>
+      </div>
+
+      <!-- Main Glass Form Card -->
+      <form id="signupForm" method="POST" action="{{ url_for('signup') }}" class="glass p-6 sm:p-8 shadow-2xl space-y-4" novalidate>
+        {% if csrf_token is defined %}
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% endif %}
+
+        <!-- Honeypot Spam Protection -->
+        <div class="sr-only" aria-hidden="true">
+          <label for="company_website">Company Website</label>
+          <input id="company_website" type="text" name="website" tabindex="-1" autocomplete="off">
+        </div>
+
+        <!-- Header -->
+        <div class="text-center border-b border-white/10 pb-4">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-400 shadow-inner">
+            <i data-lucide="user-plus" class="w-6 h-6"></i>
+          </div>
+          <h1 class="mt-3 text-xl font-bold text-white tracking-tight">
+            Create your operator account
+          </h1>
+          <p class="text-xs text-slate-400 mt-1">
+            Provision your M&amp;K Nexus Cloud console credentials
+          </p>
+        </div>
+
+        <!-- Primary Data Residency Region Selector -->
+        <div>
+          <label for="primaryCluster" class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+            Primary Vault Residency Region
+          </label>
+          <div class="relative">
+            <i data-lucide="globe" class="w-4 h-4 text-cyan-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <select id="primaryCluster" class="inp pl-9 py-2 text-xs font-mono bg-slate-950 text-slate-200">
+              <option value="ap-south-1 (Mumbai)">ap-south-1 — Mumbai Core Hub (14ms)</option>
+              <option value="eu-west-2 (London)">eu-west-2 — London EU Compliance (22ms)</option>
+              <option value="ap-southeast-1 (Singapore)">ap-southeast-1 — Singapore APAC Edge (18ms)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Username Field -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="inp-username" class="block text-xs font-medium text-slate-300">
+              Operator Username <span class="text-rose-400">*</span>
+            </label>
+            <span id="userStatusBadge" class="font-mono text-[10px] text-slate-500">3+ CHARS</span>
+          </div>
+          <div class="relative">
+            <i data-lucide="at-sign" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="inp-username"
+              class="inp pl-9 text-sm"
+              type="text"
+              name="username"
+              placeholder="e.g. lokesh_ops"
+              required
+              minlength="3"
+              maxlength="40"
+              pattern="[A-Za-z0-9_.-]+"
+              autocomplete="username"
+              autofocus
+            >
+          </div>
+        </div>
+
+        <!-- Work / Account Email Field + Typo Detector -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="inp-email" class="block text-xs font-medium text-slate-300">
+              Work or Account Email <span class="text-rose-400">*</span>
+            </label>
+            <span id="emailStatusBadge" class="font-mono text-[10px] text-slate-500">OTP VERIFIED</span>
+          </div>
+          <div class="relative">
+            <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="inp-email"
+              class="inp pl-9 text-sm"
+              type="email"
+              name="email"
+              placeholder="you@company.com"
+              required
+              maxlength="120"
+              autocomplete="email"
+            >
+          </div>
+
+          <!-- Smart Email Typo Suggestion -->
+          <div id="typoBox" class="hidden mt-2 rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200 flex items-center justify-between gap-2">
+            <span>Did you mean <strong id="suggestedEmail" class="underline cursor-pointer"></strong>?</span>
+            <button type="button" id="applyTypoBtn" class="text-[11px] font-semibold text-amber-300 hover:text-white">Fix</button>
+          </div>
+        </div>
+
+        <!-- Password Field + 1-Click Generator + Backup -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+            <label for="p1" class="block text-xs font-medium text-slate-300">
+              Password <span class="text-rose-400">*</span>
+            </label>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                id="downloadKeyBtn"
+                class="hidden font-mono text-[10px] text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 border border-emerald-400/25 px-2 py-0.5 rounded inline-flex items-center gap-1 transition"
+                title="Download credential backup"
+              >
+                <i data-lucide="download" class="w-3 h-3"></i>
+                <span>Save Backup</span>
+              </button>
+              <button
+                type="button"
+                id="genPwdBtn"
+                class="font-mono text-[10px] text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/25 px-2 py-0.5 rounded inline-flex items-center gap-1 transition"
+              >
+                <i data-lucide="sparkles" class="w-3 h-3"></i>
+                <span>Generate Strong Key</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="relative">
+            <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="p1"
+              class="inp pl-9 pr-10 text-sm font-mono"
+              type="password"
+              name="password"
+              placeholder="••••••••••••"
+              required
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
+            >
+            <button
+              type="button"
+              id="toggleP1Btn"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300 transition p-0.5"
+              aria-label="Toggle password visibility"
+            >
+              <i id="p1EyeOpen" data-lucide="eye" class="w-4 h-4"></i>
+              <i id="p1EyeClosed" data-lucide="eye-off" class="w-4 h-4 hidden"></i>
+            </button>
+          </div>
+
+          <!-- 4-Segment Strength Meter -->
+          <div class="mt-2 grid grid-cols-4 gap-1.5">
+            <div id="strBar1" class="h-1 rounded-full bg-white/10 transition-colors"></div>
+            <div id="strBar2" class="h-1 rounded-full bg-white/10 transition-colors"></div>
+            <div id="strBar3" class="h-1 rounded-full bg-white/10 transition-colors"></div>
+            <div id="strBar4" class="h-1 rounded-full bg-white/10 transition-colors"></div>
+          </div>
+
+          <div class="mt-1.5 flex items-center justify-between text-[10px] font-mono">
+            <span id="strengthLabel" class="text-slate-500">ENTROPY: 0 BITS</span>
+            <span id="policySummary" class="text-slate-500">8+ CHARS · A-Z · 0-9 · !@#</span>
+          </div>
+
+          <!-- Weak Pattern / Username Reuse Warning -->
+          <div id="patternWarning" class="hidden mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-300 flex items-center gap-1.5">
+            <i data-lucide="shield-alert" class="w-3.5 h-3.5 shrink-0"></i>
+            <span id="patternWarningText">Avoid using your username or common dictionary passwords.</span>
+          </div>
+        </div>
+
+        <!-- Confirm Password Field -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="p2" class="block text-xs font-medium text-slate-300">
+              Confirm Password <span class="text-rose-400">*</span>
+            </label>
+            <span id="matchBadge" class="font-mono text-[10px] text-slate-500">REQUIRED</span>
+          </div>
+
+          <div class="relative">
+            <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="p2"
+              class="inp pl-9 pr-10 text-sm font-mono"
+              type="password"
+              placeholder="Re-enter password"
+              required
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
+            >
+            <button
+              type="button"
+              id="toggleP2Btn"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300 transition p-0.5"
+              aria-label="Toggle confirmation visibility"
+            >
+              <i id="p2EyeOpen" data-lucide="eye" class="w-4 h-4"></i>
+              <i id="p2EyeClosed" data-lucide="eye-off" class="w-4 h-4 hidden"></i>
+            </button>
+          </div>
+
+          <!-- Caps Lock Warning -->
+          <div id="capsWarning" class="hidden mt-2 rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-300 flex items-center gap-1.5">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Caps Lock is currently turned ON</span>
+          </div>
+
+          <!-- Inline Mismatch Error -->
+          <p id="err" class="hidden mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300 flex items-center gap-1.5">
+            <i data-lucide="x-circle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Passwords do not match.</span>
+          </p>
+        </div>
+
+        <!-- Zero-Trust Terms & Telemetry Policy Agreement -->
+        <label class="flex items-start gap-2 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer select-none pt-1">
+          <input id="termsChk" type="checkbox" required class="mt-0.5 rounded border-white/20 bg-slate-900 text-emerald-500 focus:ring-emerald-500/40">
+          <span>I agree to the M&amp;K Nexus Cloud Zero-Trust Telemetry Policy &amp; Acceptable Use terms.</span>
+        </label>
+
+        <!-- Submit Button -->
+        <button id="signupSubmitBtn" type="submit" class="btn w-full inline-flex items-center justify-center gap-2 text-sm py-2.5 shadow-lg shadow-emerald-500/15">
+          <i data-lucide="rocket" class="w-4 h-4"></i>
+          <span id="signupBtnText">Create Account &amp; Provision Vault</span>
+        </button>
+
+        <!-- Footer Sign In Link -->
+        <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+          <span>Already registered?</span>
+          <a class="text-cyan-300 hover:text-cyan-200 font-medium transition" href="{{ url_for('login') }}">
+            Sign in to console →
+          </a>
+        </div>
+      </form>
+    </section>
+
+  </div>
 </main>
 {% endblock %}
-{% block scripts %}<script>
-const p1=document.getElementById('p1'),p2=document.getElementById('p2'),bar=document.getElementById('bar');
-p1.addEventListener('input',()=>{let s=0,v=p1.value;if(v.length>=8)s++;if(/[A-Z]/.test(v))s++;if(/\d/.test(v))s++;if(/\W/.test(v))s++;
-  bar.style.width=s*25+'%';bar.className='h-1 rounded transition-all '+['bg-red-500','bg-red-500','bg-amber-400','bg-cyan-400','bg-emerald-400'][s];});
-document.getElementById('f').addEventListener('submit',e=>{if(p1.value!==p2.value){e.preventDefault();document.getElementById('err').classList.remove('hidden');}});
-</script>{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('signupForm');
+    var clusterSelect = document.getElementById('primaryCluster');
+    var previewClusterBadge = document.getElementById('previewClusterBadge');
+    var userInput = document.getElementById('inp-username');
+    var userStatusBadge = document.getElementById('userStatusBadge');
+    var previewHandle = document.getElementById('previewHandle');
+    var emailInput = document.getElementById('inp-email');
+    var emailStatusBadge = document.getElementById('emailStatusBadge');
+    var typoBox = document.getElementById('typoBox');
+    var suggestedEmailEl = document.getElementById('suggestedEmail');
+    var applyTypoBtn = document.getElementById('applyTypoBtn');
+    var p1 = document.getElementById('p1');
+    var p2 = document.getElementById('p2');
+    var errEl = document.getElementById('err');
+    var matchBadge = document.getElementById('matchBadge');
+    var strengthLabel = document.getElementById('strengthLabel');
+    var policySummary = document.getElementById('policySummary');
+    var patternWarning = document.getElementById('patternWarning');
+    var patternWarningText = document.getElementById('patternWarningText');
+    var shaPreview = document.getElementById('shaPreview');
+    var capsWarning = document.getElementById('capsWarning');
+    var genPwdBtn = document.getElementById('genPwdBtn');
+    var downloadKeyBtn = document.getElementById('downloadKeyBtn');
+    var termsChk = document.getElementById('termsChk');
+    var submitBtn = document.getElementById('signupSubmitBtn');
+    var btnText = document.getElementById('signupBtnText');
+
+    var commonTypos = {
+      'gmial.com': 'gmail.com',
+      'gmal.com': 'gmail.com',
+      'gmai.com': 'gmail.com',
+      'yaho.com': 'yahoo.com',
+      'hotmal.com': 'hotmail.com',
+      'outlok.com': 'outlook.com'
+    };
+
+    // Update Cluster Preview Badge
+    if (clusterSelect && previewClusterBadge) {
+      clusterSelect.addEventListener('change', function() {
+        previewClusterBadge.textContent = clusterSelect.value;
+        try { localStorage.setItem('nexus_preferred_region', clusterSelect.value.split(' ')[0]); } catch (e) {}
+      });
+    }
+
+    // Update 4-Step Workspace Readiness Tracker
+    function updateReadiness() {
+      var uVal = (userInput ? userInput.value.trim() : '');
+      var uOk = uVal.length >= 3 && /^[A-Za-z0-9_.-]+$/.test(uVal);
+      var eOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((emailInput ? emailInput.value.trim() : ''));
+      var pOk = (p1 && p1.value.length >= 8 && p2 && p1.value === p2.value && !checkWeakPatterns(p1.value));
+      var tOk = (termsChk && termsChk.checked);
+
+      var completed = (uOk ? 1 : 0) + (eOk ? 1 : 0) + (pOk ? 1 : 0) + (tOk ? 1 : 0);
+      var pct = completed * 25;
+
+      var bar = document.getElementById('readinessBar');
+      var pctEl = document.getElementById('readinessPct');
+      if (bar) bar.style.width = pct + '%';
+      if (pctEl) {
+        pctEl.textContent = pct + '% READY';
+        pctEl.className = pct === 100 ? 'text-emerald-400 font-bold' : 'text-cyan-300 font-bold';
+      }
+
+      function markStep(id, ok) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.className = ok
+          ? 'rounded-lg bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-1.5 text-emerald-300 flex items-center gap-1.5'
+          : 'rounded-lg bg-black/40 border border-white/5 px-2.5 py-1.5 text-slate-400 flex items-center gap-1.5';
+        el.querySelector('span:first-child').textContent = ok ? '✓' : '○';
+      }
+
+      markStep('stepUser', uOk);
+      markStep('stepEmail', eOk);
+      markStep('stepPwd', pOk);
+      markStep('stepPolicy', tOk);
+    }
+
+    // 1. Live Username Preview & Format Check
+    if (userInput) {
+      userInput.addEventListener('input', function() {
+        var val = userInput.value.trim();
+        if (previewHandle) {
+          previewHandle.textContent = '@' + (val || 'operator');
+        }
+        if (userStatusBadge) {
+          if (!val) {
+            userStatusBadge.textContent = '3+ CHARS';
+            userStatusBadge.className = 'font-mono text-[10px] text-slate-500';
+          } else if (val.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(val)) {
+            userStatusBadge.textContent = 'INVALID HANDLE';
+            userStatusBadge.className = 'font-mono text-[10px] text-amber-400';
+          } else {
+            userStatusBadge.textContent = 'AVAILABLE FORMAT';
+            userStatusBadge.className = 'font-mono text-[10px] text-emerald-400';
+          }
+        }
+        checkWeakPatterns(p1.value || '');
+        updateReadiness();
+      });
+    }
+
+    // 2. Smart Email Validation & Typo Fix
+    function validateEmail() {
+      var val = (emailInput ? emailInput.value.trim().toLowerCase() : '');
+      var isValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val);
+
+      if (emailStatusBadge) {
+        if (!val) {
+          emailStatusBadge.textContent = 'OTP VERIFIED';
+          emailStatusBadge.className = 'font-mono text-[10px] text-slate-500';
+        } else if (isValid) {
+          emailStatusBadge.textContent = 'VALID EMAIL';
+          emailStatusBadge.className = 'font-mono text-[10px] text-emerald-400';
+        } else {
+          emailStatusBadge.textContent = 'CHECK FORMAT';
+          emailStatusBadge.className = 'font-mono text-[10px] text-amber-400';
+        }
+      }
+
+      var parts = val.split('@');
+      if (parts.length === 2 && commonTypos[parts[1]] && typoBox && suggestedEmailEl) {
+        suggestedEmailEl.textContent = parts[0] + '@' + commonTypos[parts[1]];
+        typoBox.classList.remove('hidden');
+      } else if (typoBox) {
+        typoBox.classList.add('hidden');
+      }
+      updateReadiness();
+      return isValid;
+    }
+
+    function applyTypoFix() {
+      if (suggestedEmailEl && suggestedEmailEl.textContent && emailInput) {
+        emailInput.value = suggestedEmailEl.textContent;
+        validateEmail();
+        emailInput.focus();
+      }
+    }
+
+    if (emailInput) emailInput.addEventListener('input', validateEmail);
+    if (applyTypoBtn) applyTypoBtn.addEventListener('click', applyTypoFix);
+    if (suggestedEmailEl) suggestedEmailEl.addEventListener('click', applyTypoFix);
+    if (termsChk) termsChk.addEventListener('change', updateReadiness);
+
+    // 3. Password Visibility Toggles
+    function bindEyeToggle(btnId, inputEl, openId, closedId) {
+      var btn = document.getElementById(btnId);
+      var openIc = document.getElementById(openId);
+      var closedIc = document.getElementById(closedId);
+      if (!btn || !inputEl) return;
+      btn.addEventListener('click', function() {
+        var isHidden = inputEl.type === 'password';
+        inputEl.type = isHidden ? 'text' : 'password';
+        if (openIc && closedIc) {
+          openIc.classList.toggle('hidden', isHidden);
+          closedIc.classList.toggle('hidden', !isHidden);
+        }
+      });
+    }
+    bindEyeToggle('toggleP1Btn', p1, 'p1EyeOpen', 'p1EyeClosed');
+    bindEyeToggle('toggleP2Btn', p2, 'p2EyeOpen', 'p2EyeClosed');
+
+    // Live SHA-256 Fingerprint Preview
+    async function updateShaFingerprint(val) {
+      if (!shaPreview) return;
+      if (!val) {
+        shaPreview.textContent = 'Awaiting password...';
+        return;
+      }
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          var enc = new TextEncoder().encode(val);
+          var hashBuf = await window.crypto.subtle.digest('SHA-256', enc);
+          var hashArr = Array.from(new Uint8Array(hashBuf));
+          var hex = hashArr.map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+          shaPreview.textContent = 'sha256:' + hex.slice(0, 12) + '…';
+        }
+      } catch (e) {}
+    }
+
+    // 4. 1-Click Strong Key Generator + Backup Download
+    if (genPwdBtn && p1 && p2) {
+      genPwdBtn.addEventListener('click', function() {
+        var upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        var lower = 'abcdefghijkmnopqrstuvwxyz';
+        var nums = '23456789';
+        var syms = '!@#$%^&*_-+=';
+        var all = upper + lower + nums + syms;
+
+        function pick(str) {
+          var arr = new Uint32Array(1);
+          window.crypto.getRandomValues(arr);
+          return str[arr[0] % str.length];
+        }
+
+        var chars = [pick(upper), pick(lower), pick(nums), pick(syms)];
+        for (var i = 4; i < 16; i++) {
+          chars.push(pick(all));
+        }
+        for (var j = chars.length - 1; j > 0; j--) {
+          var rArr = new Uint32Array(1);
+          window.crypto.getRandomValues(rArr);
+          var k = rArr[0] % (j + 1);
+          var tmp = chars[j];
+          chars[j] = chars[k];
+          chars[k] = tmp;
+        }
+
+        var generated = chars.join('');
+        p1.value = generated;
+        p2.value = generated;
+        p1.type = 'text';
+        p2.type = 'text';
+        evaluateStrength();
+
+        if (downloadKeyBtn) downloadKeyBtn.classList.remove('hidden');
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(generated).catch(function() {});
+        }
+        if (window.Nexus) {
+          Nexus.toast('Generated 16-char strong password & copied to clipboard!', 'success');
+        }
+      });
+    }
+
+    if (downloadKeyBtn && p1) {
+      downloadKeyBtn.addEventListener('click', function() {
+        var uname = (userInput && userInput.value.trim()) ? userInput.value.trim() : 'operator';
+        var content =
+          'M&K NEXUS CLOUD — NEW WORKSPACE CREDENTIALS\n' +
+          '===========================================\n' +
+          'Operator Username : ' + uname + '\n' +
+          'Workspace Email   : ' + (emailInput ? emailInput.value.trim() : '') + '\n' +
+          'Master Password   : ' + p1.value + '\n' +
+          'Provisioned At    : ' + new Date().toISOString() + '\n';
+        var blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'nexus_workspace_key_' + uname + '.txt';
+        a.click();
+        if (window.Nexus) Nexus.toast('Workspace credential backup downloaded.', 'info');
+      });
+    }
+
+    // Weak Pattern / Username Reuse Guard
+    function checkWeakPatterns(val) {
+      if (!patternWarning || !patternWarningText) return false;
+      var lower = val.toLowerCase();
+      var uname = (userInput ? userInput.value.trim().toLowerCase() : '');
+      var commonWeak = ['password', '12345678', 'qwerty', 'admin123', 'nexus123', 'letmein'];
+
+      if (uname && uname.length >= 3 && lower.indexOf(uname) !== -1) {
+        patternWarningText.textContent = 'Security Alert: Password cannot contain your operator username.';
+        patternWarning.classList.remove('hidden');
+        return true;
+      }
+      for (var i = 0; i < commonWeak.length; i++) {
+        if (lower.indexOf(commonWeak[i]) !== -1) {
+          patternWarningText.textContent = 'Security Alert: Common dictionary pattern detected (' + commonWeak[i] + ').';
+          patternWarning.classList.remove('hidden');
+          return true;
+        }
+      }
+      patternWarning.classList.add('hidden');
+      return false;
+    }
+
+    // 5. Live Entropy & Strength Meter
+    function evaluateStrength() {
+      var val = p1.value || '';
+      var hasLen = val.length >= 8;
+      var hasUpper = /[A-Z]/.test(val);
+      var hasNum = /\d/.test(val);
+      var hasSym = /\W/.test(val);
+
+      updateShaFingerprint(val);
+      var isCompromised = checkWeakPatterns(val);
+
+      var poolSize = 26 + (hasUpper ? 26 : 0) + (hasNum ? 10 : 0) + (hasSym ? 32 : 0);
+      var entropy = val.length > 0 ? Math.round(val.length * Math.log2(poolSize)) : 0;
+      var score = (hasLen ? 1 : 0) + (hasUpper ? 1 : 0) + (hasNum ? 1 : 0) + (hasSym ? 1 : 0);
+      if (isCompromised && score > 1) score = 1;
+
+      var bars = [
+        document.getElementById('strBar1'),
+        document.getElementById('strBar2'),
+        document.getElementById('strBar3'),
+        document.getElementById('strBar4')
+      ];
+
+      var colorCls = 'bg-rose-500';
+      var labelCls = 'text-rose-400';
+      var statusTxt = 'WEAK';
+
+      if (val.length === 0) {
+        labelCls = 'text-slate-500';
+        statusTxt = '8+ CHARS · A-Z · 0-9 · !@#';
+      } else if (score === 2) {
+        colorCls = 'bg-amber-400';
+        labelCls = 'text-amber-300';
+        statusTxt = 'FAIR';
+      } else if (score === 3) {
+        colorCls = 'bg-cyan-400';
+        labelCls = 'text-cyan-300';
+        statusTxt = 'STRONG';
+      } else if (score === 4) {
+        colorCls = 'bg-emerald-400';
+        labelCls = 'text-emerald-400';
+        statusTxt = 'ENTERPRISE GRADE';
+      }
+
+      strengthLabel.textContent = 'ENTROPY: ' + entropy + ' BITS';
+      strengthLabel.className = labelCls;
+      policySummary.textContent = statusTxt;
+      policySummary.className = labelCls;
+
+      bars.forEach(function(bar, idx) {
+        if (!bar) return;
+        bar.className = (val.length > 0 && idx < score)
+          ? 'h-1 rounded-full transition-colors ' + colorCls
+          : 'h-1 rounded-full bg-white/10 transition-colors';
+      });
+
+      checkMatch();
+    }
+
+    function checkMatch() {
+      var v1 = p1.value || '';
+      var v2 = p2.value || '';
+
+      if (!v2) {
+        matchBadge.textContent = 'REQUIRED';
+        matchBadge.className = 'font-mono text-[10px] text-slate-500';
+        errEl.classList.add('hidden');
+        updateReadiness();
+        return false;
+      }
+
+      if (v1 === v2) {
+        matchBadge.textContent = 'MATCHED';
+        matchBadge.className = 'font-mono text-[10px] text-emerald-400';
+        errEl.classList.add('hidden');
+        updateReadiness();
+        return true;
+      } else {
+        matchBadge.textContent = 'MISMATCH';
+        matchBadge.className = 'font-mono text-[10px] text-rose-400';
+        updateReadiness();
+        return false;
+      }
+    }
+
+    p1.addEventListener('input', evaluateStrength);
+    p2.addEventListener('input', checkMatch);
+
+    // Caps Lock Detection
+    [p1, p2].forEach(function(inp) {
+      if (!inp || !capsWarning) return;
+      var detectCaps = function(e) {
+        if (typeof e.getModifierState === 'function') {
+          capsWarning.classList.toggle('hidden', !e.getModifierState('CapsLock'));
+        }
+      };
+      inp.addEventListener('keydown', detectCaps);
+      inp.addEventListener('keyup', detectCaps);
+    });
+
+    // 6. Final Pre-Flight Validation & Submit Lock
+    form.addEventListener('submit', function(e) {
+      userInput.value = userInput.value.trim();
+      emailInput.value = emailInput.value.trim().toLowerCase();
+
+      if (userInput.value.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(userInput.value)) {
+        e.preventDefault();
+        userInput.focus();
+        if (window.Nexus) Nexus.toast('Username must be 3+ characters (letters, numbers, _, ., -).', 'warning');
+        return;
+      }
+
+      if (!validateEmail()) {
+        e.preventDefault();
+        emailInput.focus();
+        if (window.Nexus) Nexus.toast('Please enter a valid work or account email.', 'warning');
+        return;
+      }
+
+      if (p1.value.length < 8) {
+        e.preventDefault();
+        p1.focus();
+        if (window.Nexus) Nexus.toast('Password must be at least 8 characters long.', 'warning');
+        return;
+      }
+
+      if (checkWeakPatterns(p1.value)) {
+        e.preventDefault();
+        p1.focus();
+        if (window.Nexus) Nexus.toast('Please choose a stronger password without username or common words.', 'danger');
+        return;
+      }
+
+      if (p1.value !== p2.value) {
+        e.preventDefault();
+        errEl.classList.remove('hidden');
+        p2.focus();
+        if (window.Nexus) Nexus.toast('Passwords do not match.', 'danger');
+        return;
+      }
+
+      if (termsChk && !termsChk.checked) {
+        e.preventDefault();
+        termsChk.focus();
+        if (window.Nexus) Nexus.toast('Please accept the Zero-Trust Telemetry Policy.', 'warning');
+        return;
+      }
+
+      try {
+        localStorage.setItem('nexus_saved_username', userInput.value);
+        sessionStorage.setItem('nexus_recovery_email', emailInput.value);
+      } catch (err) {}
+
+      submitBtn.disabled = true;
+      btnText.innerHTML = '<span class="spinner mr-2"></span>Provisioning Workspace...';
+    });
+  });
+</script>
+{% endblock %}

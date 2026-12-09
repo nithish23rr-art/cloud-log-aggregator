@@ -1,0 +1,16 @@
+# Core Web Framework & Real-Time Telemetry
+Flask>=3.0.0
+Flask-SQLAlchemy>=3.1.1
+Flask-Login>=0.6.3
+Flask-SocketIO>=5.3.6
+Flask-WTF>=1.2.1
+Flask-Limiter>=3.5.0
+python-dotenv>=1.0.1
+Werkzeug>=3.0.1
+
+# Optional AI Classification (falls back cleanly to SRE rules if not set)
+anthropic>=0.34.0
+
+# Production WSGI / WebSocket Server (for Linux / Docker / Cloud deployment)
+gunicorn>=21.2.0
+simple-websocket>=1.0.0

@@ -1,16 +1,389 @@
 {% extends "base.html" %}
-{% block title %}Sign in — M&K Nexus Cloud{% endblock %}
-{% block content %}
-<main class="min-h-screen grid place-items-center p-5">
-  <form method="POST" action="{{ url_for('login') }}" class="glass p-8 w-full max-w-sm space-y-4">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <div class="text-center"><i data-lucide="shield-check" class="mx-auto text-cyan-400 w-9 h-9"></i><h1 class="mt-2 text-xl font-semibold text-white">Sign in to Nexus Cloud</h1></div>
-    <div><label class="text-xs text-slate-400">Username</label><input class="inp mt-1" name="username" required minlength="3" autocomplete="username"></div>
-    <div><label class="text-xs text-slate-400">Password</label><input class="inp mt-1" type="password" name="password" required autocomplete="current-password"></div>
-    <div><input type="text" name="otp" style="display:none"></div>
+{% block title %}Operator Gateway — M&K Nexus Cloud{% endblock %}
 
-    <button class="btn w-full">Sign in</button>
-    <div class="flex justify-between text-xs text-slate-400"><a class="hover:text-cyan-300" href="/forgot_password">Forgot password?</a><a class="hover:text-cyan-300" href="{{ url_for('signup') }}">Create account</a></div>
-  </form>
+{% block content %}
+<main class="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-10">
+  <!-- Ambient Background Glows & Grid -->
+  <div class="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-cyan-500/10 blur-3xl"></div>
+  <div class="pointer-events-none absolute bottom-0 right-1/4 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl"></div>
+
+  <div class="w-full max-w-6xl grid lg:grid-cols-12 gap-8 items-center">
+
+    <!-- LEFT COLUMN: LIVE ZERO-TRUST SECURITY TELEMETRY & MESH STATUS -->
+    <section class="hidden lg:flex lg:col-span-6 flex-col justify-between space-y-5 pr-4">
+      <div class="space-y-3.5">
+        <a href="/" class="inline-flex items-center gap-2.5 font-bold text-white tracking-tight">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-400 shadow-inner">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span class="text-lg">M&amp;K Nexus Cloud</span>
+            <span class="ml-2 font-mono text-[10px] px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-400/20">
+              ZERO-TRUST IAM v3
+            </span>
+          </div>
+        </a>
+
+        <h2 class="text-3xl font-extrabold text-white tracking-tight leading-tight pt-1">
+          Authenticated access to your <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">global telemetry mesh.</span>
+        </h2>
+
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Every operator session is isolated with CSRF tokens, TLS 1.3 transport encryption, and automated Quantum Vault credential redaction.
+        </p>
+      </div>
+
+      <!-- Global Mesh Latency Matrix -->
+      <div class="glass p-4 space-y-3 border border-white/10">
+        <div class="flex items-center justify-between text-xs font-mono">
+          <span class="text-slate-400">EDGE GATEWAY TELEMETRY</span>
+          <span class="inline-flex items-center gap-1.5 text-emerald-400">
+            <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            99.99% SLA OPERATIONAL
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 font-mono text-xs">
+          <div class="rounded-lg border border-white/10 bg-black/50 p-2.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>MUMBAI</span>
+              <span class="text-emerald-400">●</span>
+            </div>
+            <div class="text-white font-semibold mt-0.5">ap-south-1</div>
+            <div class="text-cyan-300 text-[11px] mt-1">14ms • Primary</div>
+          </div>
+          <div class="rounded-lg border border-white/10 bg-black/50 p-2.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>LONDON</span>
+              <span class="text-emerald-400">●</span>
+            </div>
+            <div class="text-white font-semibold mt-0.5">eu-west-2</div>
+            <div class="text-cyan-300 text-[11px] mt-1">22ms • GDPR</div>
+          </div>
+          <div class="rounded-lg border border-white/10 bg-black/50 p-2.5">
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>SINGAPORE</span>
+              <span class="text-emerald-400">●</span>
+            </div>
+            <div class="text-white font-semibold mt-0.5">ap-se-1</div>
+            <div class="text-cyan-300 text-[11px] mt-1">18ms • Edge</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live IAM Auth Audit Stream Preview -->
+      <div class="glass overflow-hidden border border-white/10">
+        <div class="px-3.5 py-2 bg-white/[0.03] border-b border-white/10 flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span>LIVE IAM AUDIT FEED</span>
+          <span class="text-cyan-400">vault-guard-01</span>
+        </div>
+        <div id="iamLiveFeed" class="p-3 bg-black/60 font-mono text-[11px] space-y-2 h-32 overflow-hidden">
+          <div class="text-slate-300">
+            <span class="text-emerald-400">[VERIFIED]</span> Operator session handshake validated (MUM-CORE)
+          </div>
+          <div class="text-slate-300">
+            <span class="text-cyan-400">[VAULT]</span> Zero-trust secret masking active on /api/v3/hub
+          </div>
+          <div class="text-slate-400">
+            <span class="text-amber-300">[POLICY]</span> Rate-limiter armed: 5 failed attempts threshold
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: OPERATOR SIGN IN CONSOLE -->
+    <section class="lg:col-span-6 w-full max-w-md mx-auto">
+      <!-- Top Navigation Bar -->
+      <div class="mb-3 flex items-center justify-between text-xs text-slate-400">
+        <a href="/" class="inline-flex items-center gap-1.5 hover:text-cyan-300 transition">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          <span>Back to platform</span>
+        </a>
+        <span class="font-mono text-[11px] text-emerald-400/90 inline-flex items-center gap-1.5">
+          <i data-lucide="lock" class="w-3 h-3"></i>
+          <span>AES-256-GCM Gateway</span>
+        </span>
+      </div>
+
+      <!-- Main Glass Form Card -->
+      <form id="loginForm" method="POST" action="{{ url_for('login') }}" class="glass p-6 sm:p-8 shadow-2xl space-y-5" novalidate>
+        {% if csrf_token is defined %}
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% endif %}
+
+        <!-- Preserved Backend Hidden OTP / Trap Field -->
+        <input type="text" name="otp" style="display:none" tabindex="-1" autocomplete="off">
+
+        <!-- Header -->
+        <div class="text-center border-b border-white/10 pb-5">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-400 shadow-inner">
+            <i data-lucide="shield-check" class="w-6 h-6"></i>
+          </div>
+          <h1 class="mt-3.5 text-xl font-bold text-white tracking-tight">
+            Sign in to Nexus Cloud
+          </h1>
+          <p class="text-xs text-slate-400 mt-1">
+            Authenticate to access the Observability &amp; SecOps Console
+          </p>
+        </div>
+
+        <!-- Edge Region Selector (Visual Telemetry Preference) -->
+        <div>
+          <label for="edgeRegion" class="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+            Preferred Ingestion Region
+          </label>
+          <div class="relative">
+            <i data-lucide="globe" class="w-4 h-4 text-cyan-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <select id="edgeRegion" class="inp pl-9 py-2 text-xs font-mono bg-slate-950 text-slate-200">
+              <option value="ap-south-1">ap-south-1 — Mumbai Core Cluster (14ms)</option>
+              <option value="eu-west-2">eu-west-2 — London EU Compliance (22ms)</option>
+              <option value="ap-southeast-1">ap-southeast-1 — Singapore APAC Edge (18ms)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Username Input -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="inp-username" class="block text-xs font-medium text-slate-300">
+              Operator Username <span class="text-rose-400">*</span>
+            </label>
+            <span id="userValidBadge" class="font-mono text-[10px] text-slate-500">MIN 3 CHARS</span>
+          </div>
+          <div class="relative">
+            <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="inp-username"
+              class="inp pl-9 text-sm"
+              type="text"
+              name="username"
+              placeholder="e.g. lokesh_ops"
+              required
+              minlength="3"
+              maxlength="64"
+              autocomplete="username"
+              autofocus
+            >
+          </div>
+        </div>
+
+        <!-- Password Input with Show/Hide & Caps Lock Warning -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="inp-password" class="block text-xs font-medium text-slate-300">
+              Password <span class="text-rose-400">*</span>
+            </label>
+            <a class="text-xs text-cyan-400 hover:text-cyan-300 transition" href="{{ url_for('forgot_password') if url_for is defined else '/forgot_password' }}">
+              Forgot password?
+            </a>
+          </div>
+          <div class="relative">
+            <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input
+              id="inp-password"
+              class="inp pl-9 pr-10 text-sm"
+              type="password"
+              name="password"
+              placeholder="••••••••••••"
+              required
+              autocomplete="current-password"
+            >
+            <button
+              type="button"
+              id="togglePwdBtn"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300 transition p-0.5"
+              title="Show or hide password"
+              aria-label="Toggle password visibility"
+            >
+              <i id="eyeOpenIcon" data-lucide="eye" class="w-4 h-4"></i>
+              <i id="eyeClosedIcon" data-lucide="eye-off" class="w-4 h-4 hidden"></i>
+            </button>
+          </div>
+
+          <!-- Caps Lock Active Alert -->
+          <div id="capsWarning" class="hidden mt-2 rounded-lg border border-amber-400/25 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-300 flex items-center gap-1.5">
+            <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Caps Lock is currently turned ON</span>
+          </div>
+        </div>
+
+        <!-- Remember Operator Username Option -->
+        <div class="flex items-center justify-between text-xs">
+          <label class="inline-flex items-center gap-2 text-slate-400 hover:text-slate-200 cursor-pointer select-none">
+            <input id="rememberUserChk" type="checkbox" class="rounded border-white/20 bg-slate-900 text-cyan-500 focus:ring-cyan-500/40">
+            <span>Remember operator ID</span>
+          </label>
+          <span class="font-mono text-[10px] text-slate-500">CSRF Protected</span>
+        </div>
+
+        <!-- Submit Button -->
+        <button id="loginSubmitBtn" type="submit" class="btn w-full inline-flex items-center justify-center gap-2 text-sm py-2.5 shadow-lg shadow-cyan-500/15">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          <span id="loginBtnText">Authenticate &amp; Enter Console</span>
+        </button>
+
+        <!-- Role Access Capabilities Footer -->
+        <div class="rounded-lg border border-white/10 bg-black/40 p-2.5 flex items-center justify-between text-[11px] font-mono text-slate-400">
+          <span>Roles Supported:</span>
+          <div class="flex items-center gap-1.5">
+            <span class="px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-400/20">Admin</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-400/20">Operator</span>
+          </div>
+        </div>
+
+        <!-- Footer Navigation -->
+        <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+          <span>New to Nexus Cloud?</span>
+          <a class="text-cyan-300 hover:text-cyan-200 font-medium transition" href="{{ url_for('signup') }}">
+            Create workspace →
+          </a>
+        </div>
+      </form>
+    </section>
+
+  </div>
 </main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('loginForm');
+    var userInput = document.getElementById('inp-username');
+    var userValidBadge = document.getElementById('userValidBadge');
+    var pwdInput = document.getElementById('inp-password');
+    var togglePwdBtn = document.getElementById('togglePwdBtn');
+    var eyeOpen = document.getElementById('eyeOpenIcon');
+    var eyeClosed = document.getElementById('eyeClosedIcon');
+    var capsWarning = document.getElementById('capsWarning');
+    var rememberChk = document.getElementById('rememberUserChk');
+    var regionSelect = document.getElementById('edgeRegion');
+    var submitBtn = document.getElementById('loginSubmitBtn');
+    var btnText = document.getElementById('loginBtnText');
+
+    var USER_KEY = 'nexus_saved_username';
+    var REGION_KEY = 'nexus_preferred_region';
+
+    // 1. Restore saved username & preferred region
+    try {
+      var savedUser = localStorage.getItem(USER_KEY);
+      if (savedUser && userInput) {
+        userInput.value = savedUser;
+        if (rememberChk) rememberChk.checked = true;
+        if (pwdInput) pwdInput.focus();
+      }
+      var savedRegion = localStorage.getItem(REGION_KEY);
+      if (savedRegion && regionSelect) {
+        regionSelect.value = savedRegion;
+      }
+    } catch (e) {}
+
+    if (regionSelect) {
+      regionSelect.addEventListener('change', function() {
+        try { localStorage.setItem(REGION_KEY, regionSelect.value); } catch (e) {}
+        if (window.Nexus) Nexus.toast('Gateway set to ' + regionSelect.value, 'info');
+      });
+    }
+
+    // 2. Live Username Length Indicator
+    function checkUsernameState() {
+      var len = (userInput ? userInput.value.trim().length : 0);
+      if (!userValidBadge) return;
+      if (len === 0) {
+        userValidBadge.textContent = 'MIN 3 CHARS';
+        userValidBadge.className = 'font-mono text-[10px] text-slate-500';
+      } else if (len < 3) {
+        userValidBadge.textContent = len + '/3 CHARS';
+        userValidBadge.className = 'font-mono text-[10px] text-amber-400';
+      } else {
+        userValidBadge.textContent = 'READY';
+        userValidBadge.className = 'font-mono text-[10px] text-emerald-400';
+      }
+    }
+    if (userInput) {
+      userInput.addEventListener('input', checkUsernameState);
+      checkUsernameState();
+    }
+
+    // 3. Password Visibility Toggle
+    if (togglePwdBtn && pwdInput) {
+      togglePwdBtn.addEventListener('click', function() {
+        var isHidden = pwdInput.type === 'password';
+        pwdInput.type = isHidden ? 'text' : 'password';
+        if (eyeOpen && eyeClosed) {
+          eyeOpen.classList.toggle('hidden', isHidden);
+          eyeClosed.classList.toggle('hidden', !isHidden);
+        }
+      });
+    }
+
+    // 4. Caps Lock Detection
+    if (pwdInput && capsWarning) {
+      var checkCaps = function(e) {
+        if (typeof e.getModifierState === 'function') {
+          var isCaps = e.getModifierState('CapsLock');
+          capsWarning.classList.toggle('hidden', !isCaps);
+        }
+      };
+      pwdInput.addEventListener('keydown', checkCaps);
+      pwdInput.addEventListener('keyup', checkCaps);
+    }
+
+    // 5. Simulated Live IAM Audit Ticker on Left Panel
+    var iamFeed = document.getElementById('iamLiveFeed');
+    var auditEvents = [
+      '<span class="text-emerald-400">[VERIFIED]</span> TLS 1.3 cipher suite negotiated (LON-EU-02)',
+      '<span class="text-cyan-400">[TRACE]</span> Session token rotated; zero plaintext secrets logged',
+      '<span class="text-emerald-400">[MESH]</span> Cross-region replica sync latency: 14ms (MUM ↔️ SIN)',
+      '<span class="text-amber-300">[GUARD]</span> Automated brute-force shield active on /login'
+    ];
+    var auditIdx = 0;
+    if (iamFeed) {
+      setInterval(function() {
+        var line = document.createElement('div');
+        line.className = 'text-slate-300 transition-opacity duration-300';
+        line.innerHTML = auditEvents[auditIdx % auditEvents.length];
+        auditIdx++;
+        iamFeed.prepend(line);
+        if (iamFeed.children.length > 3) {
+          iamFeed.removeChild(iamFeed.lastElementChild);
+        }
+      }, 3200);
+    }
+
+    // 6. Client-Side Pre-Flight Validation & Submit Lock
+    if (form && userInput && pwdInput && submitBtn) {
+      form.addEventListener('submit', function(e) {
+        userInput.value = userInput.value.trim();
+
+        if (userInput.value.length < 3) {
+          e.preventDefault();
+          userInput.focus();
+          if (window.Nexus) Nexus.toast('Operator username must be at least 3 characters.', 'warning');
+          return;
+        }
+
+        if (!pwdInput.value) {
+          e.preventDefault();
+          pwdInput.focus();
+          if (window.Nexus) Nexus.toast('Please enter your operator password.', 'warning');
+          return;
+        }
+
+        try {
+          if (rememberChk && rememberChk.checked) {
+            localStorage.setItem(USER_KEY, userInput.value);
+          } else {
+            localStorage.removeItem(USER_KEY);
+          }
+        } catch (err) {}
+
+        submitBtn.disabled = true;
+        if (btnText) {
+          btnText.innerHTML = '<span class="spinner mr-2"></span>Verifying Credentials...';
+        }
+      });
+    }
+  });
+</script>
 {% endblock %}

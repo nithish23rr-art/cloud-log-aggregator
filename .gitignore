@@ -1,7 +1,28 @@
-__pycache__/
-*.pyc
+# Python cache files (app/, tests/ உட்பட எல்லா இடங்களிலும் உள்ளதைத் தடுக்கும்)
+_pycache_/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables / Secret keys (app/.env உட்பட)
+.env
+.env.*
+
+# Database files (instance/ மற்றும் app/mknexus_ultimate.db)
 instance/
 *.db
-.env
-venv/
-.env
+*.sqlite
+*.sqlite3
+
+# Log folders & log files (logs/ மற்றும் app/company_logs/)
+logs/
+company_logs/
+*.log
+
+# OS generated files
+.DS_Store
+Thumbs.db

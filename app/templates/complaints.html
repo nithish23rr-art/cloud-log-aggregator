@@ -1,0 +1,532 @@
+{% extends "base.html" %}
+{% block title %}Support & Incident Triage — M&K Nexus Cloud{% endblock %}
+
+{% block content %}
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+  <!-- Top Header Bar -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+    <div>
+      <div class="inline-flex items-center gap-2 text-xs font-mono text-cyan-400 mb-1">
+        <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+        <span>ADMIN TRIAGE CONSOLE</span>
+      </div>
+      <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">
+        Customer Complaints & Incidents
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+        Triage incoming support tickets, inspect AI summaries, and manage resolution SLAs.
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+      <button type="button" id="exportCsvBtn" class="btn2 text-xs inline-flex items-center gap-1.5">
+        <i data-lucide="download" class="w-3.5 h-3.5 text-cyan-400"></i>
+        <span>Export CSV</span>
+      </button>
+      <a href="{{ url_for('complaint') }}" class="btn2 text-xs inline-flex items-center gap-1.5">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>New Ticket</span>
+      </a>
+      <a href="{{ url_for('index') }}" class="btn text-xs inline-flex items-center gap-1.5">
+        <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>
+        <span>Dashboard</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- KPI Summary Strip -->
+  {% set total_count = complaints|length %}
+  {% set urgent_count = complaints|selectattr('priority', 'equalto', 'URGENT')|list|length %}
+  {% set resolved_count = complaints|selectattr('status', 'equalto', 'RESOLVED')|list|length %}
+  {% set open_count = total_count - resolved_count %}
+
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Total Tickets</span>
+        <i data-lucide="inbox" class="w-4 h-4 text-cyan-400"></i>
+      </div>
+      <div id="kpiTotal" class="mt-2 text-2xl font-bold text-white font-mono">{{ total_count }}</div>
+    </div>
+
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Open / Pending</span>
+        <i data-lucide="clock" class="w-4 h-4 text-amber-400"></i>
+      </div>
+      <div id="kpiOpen" class="mt-2 text-2xl font-bold text-amber-300 font-mono">{{ open_count }}</div>
+    </div>
+
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Urgent Priority</span>
+        <i data-lucide="flame" class="w-4 h-4 text-rose-400"></i>
+      </div>
+      <div id="kpiUrgent" class="mt-2 text-2xl font-bold text-rose-400 font-mono">{{ urgent_count }}</div>
+    </div>
+
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Resolved</span>
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+      </div>
+      <div id="kpiResolved" class="mt-2 text-2xl font-bold text-emerald-300 font-mono">{{ resolved_count }}</div>
+    </div>
+  </div>
+
+  <!-- Search & Filter Toolbar -->
+  <div class="glass p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div class="relative flex-1 max-w-md">
+      <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+      <input
+        id="ticketSearch"
+        type="text"
+        placeholder="Search by ID, name, email, subject, or summary..."
+        class="inp pl-9 py-1.5 text-xs sm:text-sm"
+      >
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 text-xs" id="filterPills">
+      <button type="button" data-filter="ALL" class="filter-btn active px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-medium transition">
+        All
+      </button>
+      <button type="button" data-filter="OPEN" class="filter-btn px-3 py-1.5 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition">
+        Open
+      </button>
+      <button type="button" data-filter="URGENT" class="filter-btn px-3 py-1.5 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition">
+        Urgent
+      </button>
+      <button type="button" data-filter="RESOLVED" class="filter-btn px-3 py-1.5 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition">
+        Resolved
+      </button>
+    </div>
+  </div>
+
+  <!-- Complaints Data Table -->
+  <div class="glass overflow-hidden shadow-2xl">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm border-collapse">
+        <thead>
+          <tr class="border-b border-white/10 bg-white/[0.02] text-left text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            <th class="py-3.5 pl-4 pr-3">ID</th>
+            <th class="py-3.5 px-3">Priority</th>
+            <th class="py-3.5 px-3">Reporter</th>
+            <th class="py-3.5 px-3">Subject & AI Summary</th>
+            <th class="py-3.5 px-3">Status</th>
+            <th class="py-3.5 pl-3 pr-4 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="ticketsTableBody" class="divide-y divide-white/5">
+        {% for c in complaints %}
+          {% set is_urgent = (c.priority == 'URGENT') %}
+          {% set is_resolved = (c.status == 'RESOLVED') %}
+          <tr
+            class="ticket-row align-top hover:bg-white/[0.03] transition cursor-pointer {{ 'bg-rose-500/[0.03]' if is_urgent and not is_resolved else '' }}"
+            data-id="{{ c.id }}"
+            data-name="{{ c.name }}"
+            data-email="{{ c.email }}"
+            data-created="{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '' }}"
+            data-subject="{{ c.subject }}"
+            data-summary="{{ c.ai_summary or '' }}"
+            data-message="{{ c.message }}"
+            data-status="{{ 'RESOLVED' if is_resolved else 'OPEN' }}"
+            data-priority="{{ c.priority or 'NORMAL' }}"
+            data-action-url="{{ url_for('complaint_status', cid=c.id) }}"
+            data-search="{{ (c.id|string ~ ' ' ~ (c.name or '') ~ ' ' ~ (c.email or '') ~ ' ' ~ (c.subject or '') ~ ' ' ~ (c.ai_summary or '') ~ ' ' ~ (c.message or ''))|lower }}"
+          >
+            <!-- Ticket ID -->
+            <td class="py-4 pl-4 pr-3 font-mono text-xs text-slate-400 whitespace-nowrap">
+              #{{ c.id }}
+            </td>
+
+            <!-- Priority Badge -->
+            <td class="py-4 px-3 whitespace-nowrap">
+              {% if is_urgent %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
+                  <span class="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse"></span>
+                  URGENT
+                </span>
+              {% elif c.priority == 'HIGH' %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                  HIGH
+                </span>
+              {% else %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-slate-300">
+                  {{ c.priority or 'NORMAL' }}
+                </span>
+              {% endif %}
+            </td>
+
+            <!-- Reporter Info -->
+            <td class="py-4 px-3 whitespace-nowrap" onclick="event.stopPropagation()">
+              <div class="font-medium text-slate-200">{{ c.name }}</div>
+              <div class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
+                <a href="mailto:{{ c.email }}?subject=Re: {{ c.subject|urlencode }}" class="hover:text-cyan-300 transition">
+                  {{ c.email }}
+                </a>
+                <button
+                  type="button"
+                  onclick="copyReporterEmail('{{ c.email }}')"
+                  class="text-slate-500 hover:text-cyan-300 p-0.5 transition"
+                  title="Copy email"
+                  aria-label="Copy email"
+                >
+                  <i data-lucide="copy" class="w-3 h-3"></i>
+                </button>
+              </div>
+              {% if c.created_at %}
+              <div class="font-mono text-[11px] text-slate-500 mt-1">
+                {{ c.created_at.strftime('%Y-%m-%d %H:%M') }}
+              </div>
+              {% endif %}
+            </td>
+
+            <!-- Subject & Compact Preview -->
+            <td class="py-4 px-3 max-w-xl">
+              <div class="font-semibold text-white leading-snug break-words group-hover:text-cyan-300">
+                {{ c.subject }}
+              </div>
+
+              {% if c.ai_summary %}
+              <div class="mt-1.5 rounded-md border border-cyan-400/20 bg-cyan-500/[0.07] px-2.5 py-1.5 text-xs text-cyan-200/90 flex items-start gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5"></i>
+                <span class="line-clamp-2">{{ c.ai_summary }}</span>
+              </div>
+              {% endif %}
+
+              <p class="mt-1.5 text-xs text-slate-400 line-clamp-2 break-words">
+                {{ c.message }}
+              </p>
+            </td>
+
+            <!-- Status Pill -->
+            <td class="py-4 px-3 whitespace-nowrap status-cell">
+              {% if is_resolved %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                  <i data-lucide="check" class="w-3 h-3"></i>
+                  RESOLVED
+                </span>
+              {% else %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+                  <span class="h-1.5 w-1.5 rounded-full bg-amber-400"></span>
+                  OPEN
+                </span>
+              {% endif %}
+            </td>
+
+            <!-- Zero-Reload Status Toggle & Inspect -->
+            <td class="py-4 pl-3 pr-4 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+              <div class="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick="openTicketDrawer(this.closest('tr'))"
+                  class="btn2 text-xs px-2.5 py-1.5"
+                  title="Inspect full ticket"
+                >
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                </button>
+                <form method="POST" action="{{ url_for('complaint_status', cid=c.id) }}" class="inline-block status-toggle-form">
+                  {% if csrf_token is defined %}
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  {% endif %}
+                  <button
+                    type="submit"
+                    class="toggle-status-btn btn2 text-xs inline-flex items-center gap-1.5 {{ 'hover:border-amber-400/40 hover:text-amber-300' if is_resolved else 'hover:border-emerald-400/40 hover:text-emerald-300' }}"
+                  >
+                    <span>{{ 'Reopen' if is_resolved else 'Resolve' }}</span>
+                  </button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="6" class="py-12 text-center">
+              <i data-lucide="inbox" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
+              <div class="text-sm font-medium text-slate-300">No complaints recorded yet</div>
+              <p class="text-xs text-slate-500 mt-1">Incoming customer tickets and incident reports will appear here.</p>
+            </td>
+          </tr>
+        {% endfor %}
+
+        <tr id="noFilterMatchRow" class="hidden">
+          <td colspan="6" class="py-10 text-center text-xs text-slate-400">
+            No matching tickets found for the current search or filter.
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination Footer -->
+    <div id="paginationBar" class="border-t border-white/10 px-4 py-3 flex items-center justify-between text-xs text-slate-400 hidden">
+      <span id="pageInfo" class="font-mono">Showing 1-20</span>
+      <div class="flex items-center gap-2">
+        <button type="button" id="prevPageBtn" class="btn2 py-1 px-2.5 text-xs">Prev</button>
+        <button type="button" id="nextPageBtn" class="btn2 py-1 px-2.5 text-xs">Next</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Slide-Over Ticket Detail Drawer -->
+<div id="ticketDrawerOverlay" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200" onclick="closeTicketDrawer()">
+  <aside
+    id="ticketDrawerPanel"
+    class="fixed right-0 top-0 h-full w-full max-w-xl bg-slate-950 border-l border-white/10 p-6 overflow-y-auto shadow-2xl translate-x-full transition-transform duration-200 flex flex-col justify-between"
+    onclick="event.stopPropagation()"
+  >
+    <div class="space-y-5">
+      <div class="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+        <div>
+          <div class="flex items-center gap-2 font-mono text-xs text-cyan-400">
+            <span id="drawerId">#0</span>
+            <span>•</span>
+            <span id="drawerPriority">NORMAL</span>
+          </div>
+          <h2 id="drawerSubject" class="mt-1 text-lg font-bold text-white leading-snug"></h2>
+        </div>
+        <button type="button" onclick="closeTicketDrawer()" class="btn2 p-1.5" aria-label="Close drawer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="glass p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div>
+          <div class="text-slate-400">Reported by</div>
+          <div id="drawerReporter" class="font-semibold text-white mt-0.5"></div>
+          <div id="drawerEmail" class="text-cyan-300 font-mono mt-0.5"></div>
+        </div>
+        <div class="text-right">
+          <div class="text-slate-400">Timestamp</div>
+          <div id="drawerCreated" class="font-mono text-slate-200 mt-0.5"></div>
+        </div>
+      </div>
+
+      <div id="drawerAiBox" class="rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-4 text-xs text-cyan-100 hidden">
+        <div class="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-cyan-400 font-semibold mb-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>AI Triage Summary</span>
+        </div>
+        <p id="drawerAiText" class="leading-relaxed"></p>
+      </div>
+
+      <div>
+        <div class="text-xs font-mono uppercase tracking-wider text-slate-400 mb-2">Full Incident Description</div>
+        <div id="drawerMessage" class="rounded-xl border border-white/10 bg-black/50 p-4 text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-wrap break-words font-sans"></div>
+      </div>
+    </div>
+
+    <div class="border-t border-white/10 pt-4 mt-6 flex items-center justify-between gap-3">
+      <a id="drawerMailtoBtn" href="#" class="btn text-xs inline-flex items-center gap-1.5">
+        <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+        <span>Reply via Email</span>
+      </a>
+      <button type="button" onclick="closeTicketDrawer()" class="btn2 text-xs">Close</button>
+    </div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function copyReporterEmail(email) {
+    if (!email) return;
+    navigator.clipboard.writeText(email).then(function() {
+      if (window.Nexus) Nexus.toast('Copied ' + email, 'success');
+    });
+  }
+
+  function openTicketDrawer(row) {
+    if (!row) return;
+    var overlay = document.getElementById('ticketDrawerOverlay');
+    var panel = document.getElementById('ticketDrawerPanel');
+
+    document.getElementById('drawerId').textContent = '#' + row.dataset.id;
+    document.getElementById('drawerPriority').textContent = row.dataset.priority;
+    document.getElementById('drawerSubject').textContent = row.dataset.subject;
+    document.getElementById('drawerReporter').textContent = row.dataset.name;
+    document.getElementById('drawerEmail').textContent = row.dataset.email;
+    document.getElementById('drawerCreated').textContent = row.dataset.created || 'N/A';
+    document.getElementById('drawerMessage').textContent = row.dataset.message;
+
+    var aiBox = document.getElementById('drawerAiBox');
+    if (row.dataset.summary) {
+      document.getElementById('drawerAiText').textContent = row.dataset.summary;
+      aiBox.classList.remove('hidden');
+    } else {
+      aiBox.classList.add('hidden');
+    }
+
+    var subj = encodeURIComponent('Re: ' + row.dataset.subject);
+    document.getElementById('drawerMailtoBtn').href = 'mailto:' + row.dataset.email + '?subject=' + subj;
+
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(function() {
+      overlay.classList.remove('opacity-0');
+      panel.classList.remove('translate-x-full');
+    });
+  }
+
+  function closeTicketDrawer() {
+    var overlay = document.getElementById('ticketDrawerOverlay');
+    var panel = document.getElementById('ticketDrawerPanel');
+    overlay.classList.add('opacity-0');
+    panel.classList.add('translate-x-full');
+    setTimeout(function() { overlay.classList.add('hidden'); }, 200);
+  }
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeTicketDrawer();
+  });
+
+  document.addEventListener('DOMContentLoaded', function() {
+    var searchInput = document.getElementById('ticketSearch');
+    var filterButtons = document.querySelectorAll('.filter-btn');
+    var allRows = Array.from(document.querySelectorAll('.ticket-row'));
+    var noMatchRow = document.getElementById('noFilterMatchRow');
+    var paginationBar = document.getElementById('paginationBar');
+    var pageInfo = document.getElementById('pageInfo');
+    var prevBtn = document.getElementById('prevPageBtn');
+    var nextBtn = document.getElementById('nextPageBtn');
+
+    var activeFilter = 'ALL';
+    var currentPage = 1;
+    var PAGE_SIZE = 20;
+
+    function refreshKpis() {
+      var total = allRows.length;
+      var resolved = allRows.filter(function(r) { return r.dataset.status === 'RESOLVED'; }).length;
+      var urgent = allRows.filter(function(r) { return r.dataset.priority === 'URGENT'; }).length;
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiResolved').textContent = resolved;
+      document.getElementById('kpiOpen').textContent = total - resolved;
+      document.getElementById('kpiUrgent').textContent = urgent;
+    }
+
+    function getMatchedRows() {
+      var query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      return allRows.filter(function(row) {
+        var status = row.dataset.status;
+        var priority = row.dataset.priority;
+        var text = row.dataset.search || '';
+        var matchesTab =
+          activeFilter === 'ALL' ||
+          (activeFilter === 'OPEN' && status !== 'RESOLVED') ||
+          (activeFilter === 'RESOLVED' && status === 'RESOLVED') ||
+          (activeFilter === 'URGENT' && priority === 'URGENT');
+        var matchesQuery = !query || text.indexOf(query) !== -1;
+        return matchesTab && matchesQuery;
+      });
+    }
+
+    function renderTable() {
+      var matched = getMatchedRows();
+      var totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      var start = (currentPage - 1) * PAGE_SIZE;
+      var end = start + PAGE_SIZE;
+      var pageSlice = new Set(matched.slice(start, end));
+
+      allRows.forEach(function(row) {
+        row.classList.toggle('hidden', !pageSlice.has(row));
+      });
+
+      if (noMatchRow && allRows.length > 0) {
+        noMatchRow.classList.toggle('hidden', matched.length > 0);
+      }
+
+      if (matched.length > PAGE_SIZE) {
+        paginationBar.classList.remove('hidden');
+        pageInfo.textContent = 'Showing ' + (start + 1) + '-' + Math.min(end, matched.length) + ' of ' + matched.length;
+        prevBtn.disabled = currentPage <= 1;
+        nextBtn.disabled = currentPage >= totalPages;
+      } else {
+        paginationBar.classList.add('hidden');
+      }
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function() { currentPage = 1; renderTable(); });
+    }
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function() { if (currentPage > 1) { currentPage--; renderTable(); } });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function() { currentPage++; renderTable(); });
+    }
+
+    filterButtons.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        activeFilter = btn.dataset.filter;
+        currentPage = 1;
+        filterButtons.forEach(function(b) {
+          b.className = 'filter-btn px-3 py-1.5 rounded-lg bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition';
+        });
+        btn.className = 'filter-btn active px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-medium transition';
+        renderTable();
+      });
+    });
+
+    document.querySelectorAll('.status-toggle-form').forEach(function(form) {
+      form.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        var row = form.closest('tr');
+        var btn = form.querySelector('button');
+        var statusCell = row.querySelector('.status-cell');
+        btn.disabled = true;
+
+        try {
+          var formData = new FormData(form);
+          var res = await fetch(form.action, { method: 'POST', body: formData });
+          if (!res.ok) throw new Error('Request failed');
+
+          var nowResolved = row.dataset.status !== 'RESOLVED';
+          row.dataset.status = nowResolved ? 'RESOLVED' : 'OPEN';
+
+          statusCell.innerHTML = nowResolved
+            ? '<span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">✓ RESOLVED</span>'
+            : '<span class="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300"><span class="h-1.5 w-1.5 rounded-full bg-amber-400"></span> OPEN</span>';
+
+          btn.querySelector('span').textContent = nowResolved ? 'Reopen' : 'Resolve';
+          refreshKpis();
+          renderTable();
+          if (window.Nexus) Nexus.toast('Ticket #' + row.dataset.id + ' marked as ' + row.dataset.status, 'success');
+        } catch (err) {
+          form.submit();
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
+    var exportBtn = document.getElementById('exportCsvBtn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', function() {
+        var matched = getMatchedRows();
+        if (!matched.length) {
+          if (window.Nexus) Nexus.toast('No tickets available to export.', 'warning');
+          return;
+        }
+        function esc(v) { return '"' + String(v || '').replace(/"/g, '""') + '"'; }
+        var lines = [['ID', 'Priority', 'Status', 'Name', 'Email', 'Created', 'Subject', 'AI Summary'].join(',')];
+        matched.forEach(function(r) {
+          lines.push([r.dataset.id, r.dataset.priority, r.dataset.status, r.dataset.name, r.dataset.email, r.dataset.created, r.dataset.subject, r.dataset.summary].map(esc).join(','));
+        });
+        var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'nexus_complaints_' + new Date().toISOString().slice(0, 10) + '.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+        if (window.Nexus) Nexus.toast('Exported ' + matched.length + ' tickets to CSV', 'success');
+      });
+    }
+
+    renderTable();
+  });
+</script>
+{% endblock %}

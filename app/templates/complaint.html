@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Submit a Support Ticket — M&K Nexus Cloud{% endblock %}
+
+{% block content %}
+<main class="min-h-screen grid place-items-center px-4 py-12 relative overflow-hidden">
+  <!-- Subtle ambient glow -->
+  <div class="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-72 w-96 rounded-full bg-amber-500/10 blur-3xl"></div>
+
+  <div class="w-full max-w-2xl">
+    <!-- Top Navigation & Live Status -->
+    <div class="mb-4 flex items-center justify-between text-xs text-slate-400">
+      <a href="{{ url_for('introduction') }}" class="inline-flex items-center gap-1.5 hover:text-cyan-300 transition">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+        <span>Back to home</span>
+      </a>
+      <div class="flex items-center gap-3 font-mono text-[11px]">
+        <span id="draftStatus" class="text-slate-500 hidden">Draft saved</span>
+        <span class="inline-flex items-center gap-1.5 text-emerald-400/90">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          Support Desk Online
+        </span>
+      </div>
+    </div>
+
+    <!-- Main Form Card -->
+    <form id="complaintForm" method="POST" action="{{ url_for('complaint') }}" class="glass p-6 sm:p-8 shadow-2xl space-y-5">
+      {% if csrf_token is defined %}
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% endif %}
+
+      <!-- Honeypot Spam Trap -->
+      <div class="sr-only" aria-hidden="true">
+        <label for="website_trap">Website</label>
+        <input id="website_trap" type="text" name="website" tabindex="-1" autocomplete="off">
+      </div>
+
+      <!-- Header -->
+      <div class="border-b border-white/10 pb-5 flex items-start justify-between gap-4">
+        <div class="flex items-start gap-4">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/20 bg-amber-400/10 text-amber-400">
+            <i data-lucide="life-buoy" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-semibold text-white tracking-tight">
+              Open a Support & Incident Ticket
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1 leading-relaxed">
+              Report platform bugs, ingestion delays, or account issues. Our engineering team reviews every ticket and responds by email.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contact Details -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="inp-name" class="block text-xs font-medium text-slate-300 mb-1.5">
+            Full Name <span class="text-rose-400">*</span>
+          </label>
+          <input
+            id="inp-name"
+            class="inp text-sm"
+            type="text"
+            name="name"
+            placeholder="e.g. Lokesh K"
+            value="{{ current_user.name if current_user is defined and current_user.is_authenticated and current_user.name is defined else '' }}"
+            required
+            maxlength="100"
+            autocomplete="name"
+          >
+        </div>
+
+        <div>
+          <label for="inp-email" class="block text-xs font-medium text-slate-300 mb-1.5">
+            Account Email <span class="text-rose-400">*</span>
+          </label>
+          <input
+            id="inp-email"
+            class="inp text-sm"
+            type="email"
+            name="email"
+            placeholder="you@company.com"
+            value="{{ current_user.email if current_user is defined and current_user.is_authenticated and current_user.email is defined else '' }}"
+            required
+            maxlength="120"
+            autocomplete="email"
+          >
+        </div>
+      </div>
+
+      <!-- Triage: Category & Severity -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="inp-category" class="block text-xs font-medium text-slate-300 mb-1.5">
+            Issue Category
+          </label>
+          <select id="inp-category" class="inp text-sm bg-slate-950">
+            <option value="General">General Inquiry / Feedback</option>
+            <option value="Ingestion">Log Ingestion & API Pipeline</option>
+            <option value="Security">Authentication & Access Control</option>
+            <option value="Bug">UI / Dashboard Bug Report</option>
+            <option value="Billing">Billing & Account Quota</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="inp-severity" class="block text-xs font-medium text-slate-300 mb-1.5">
+            Priority Level
+          </label>
+          <select id="inp-severity" class="inp text-sm bg-slate-950">
+            <option value="Low">Low — General question</option>
+            <option value="Normal" selected>Normal — Minor impact</option>
+            <option value="High">High — Feature degraded</option>
+            <option value="Critical">Critical — Production outage</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Subject -->
+      <div>
+        <label for="inp-subject" class="block text-xs font-medium text-slate-300 mb-1.5">
+          Subject / Issue Summary <span class="text-rose-400">*</span>
+        </label>
+        <input
+          id="inp-subject"
+          class="inp text-sm"
+          type="text"
+          name="subject"
+          placeholder="e.g., Delayed webhook alerts on ap-south-1"
+          required
+          maxlength="120"
+        >
+      </div>
+
+      <!-- Message with Live Character Counter -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="inp-message" class="block text-xs font-medium text-slate-300">
+            Detailed Description <span class="text-rose-400">*</span>
+          </label>
+          <span id="charCounter" class="font-mono text-[11px] text-slate-500">0 / 2800</span>
+        </div>
+        <textarea
+          id="inp-message"
+          class="inp text-sm leading-relaxed resize-y"
+          name="message"
+          rows="5"
+          placeholder="Describe steps to reproduce, timestamps, affected endpoints, or paste relevant error logs..."
+          required
+          maxlength="2800"
+        ></textarea>
+      </div>
+
+      <!-- Diagnostics Opt-in & Privacy Bar -->
+      <div class="rounded-lg border border-white/10 bg-white/[0.03] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400">
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none text-slate-300">
+          <input id="includeEnv" type="checkbox" checked class="rounded border-white/20 bg-slate-900 text-cyan-400 focus:ring-cyan-400/30">
+          <span>Attach browser & timezone diagnostics</span>
+        </label>
+        <span class="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <i data-lucide="lock" class="w-3 h-3 text-cyan-400"></i> TLS Encrypted
+        </span>
+      </div>
+
+      <!-- Submit Button -->
+      <button id="submitBtn" type="submit" class="btn w-full inline-flex items-center justify-center gap-2 text-sm">
+        <i data-lucide="send" class="w-4 h-4"></i>
+        <span id="submitBtnText">Submit Support Ticket</span>
+      </button>
+    </form>
+  </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('complaintForm');
+    const subjInput = document.getElementById('inp-subject');
+    const msgInput = document.getElementById('inp-message');
+    const catSelect = document.getElementById('inp-category');
+    const sevSelect = document.getElementById('inp-severity');
+    const includeEnv = document.getElementById('includeEnv');
+    const charCounter = document.getElementById('charCounter');
+    const draftStatus = document.getElementById('draftStatus');
+    const submitBtn = document.getElementById('submitBtn');
+    const submitBtnText = document.getElementById('submitBtnText');
+    const DRAFT_KEY = 'nexus_complaint_draft_v1';
+
+    // Restore saved draft if present
+    try {
+      const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (saved) {
+        if (saved.subject && !subjInput.value) subjInput.value = saved.subject;
+        if (saved.message && !msgInput.value) msgInput.value = saved.message;
+        if (saved.category) catSelect.value = saved.category;
+        if (saved.severity) sevSelect.value = saved.severity;
+      }
+    } catch (_) {}
+
+    // Live character counter & auto-save draft
+    const syncState = () => {
+      const len = msgInput.value.length;
+      charCounter.textContent = ${len} / 2800;
+      charCounter.classList.toggle('text-amber-400', len > 2500);
+      charCounter.classList.toggle('text-slate-500', len <= 2500);
+
+      try {
+        if (subjInput.value.trim() || msgInput.value.trim()) {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({
+            subject: subjInput.value,
+            message: msgInput.value,
+            category: catSelect.value,
+            severity: sevSelect.value
+          }));
+          draftStatus.classList.remove('hidden');
+        }
+      } catch (_) {}
+    };
+
+    [subjInput, msgInput, catSelect, sevSelect].forEach(el => el.addEventListener('input', syncState));
+    syncState();
+
+    // Form validation & enrichment on submit
+    form.addEventListener('submit', (e) => {
+      const cleanSubj = subjInput.value.trim();
+      const cleanMsg = msgInput.value.trim();
+
+      if (!cleanSubj || !cleanMsg) {
+        e.preventDefault();
+        if (window.Nexus) Nexus.toast('Subject and description cannot be empty.', 'warning');
+        return;
+      }
+
+      // Enrich subject with [Priority] [Category] tag without needing backend schema changes
+      const tagPrefix = `[${sevSelect.value.toUpperCase()}] [${catSelect.value}] `;
+      if (!cleanSubj.startsWith('[')) {
+        subjInput.value = (tagPrefix + cleanSubj).slice(0, 150);
+      }
+
+      // Optionally append compact environment metadata
+      if (includeEnv && includeEnv.checked && !cleanMsg.includes('--- Client Env ---')) {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown';
+        const envBlock = \n\n--- Client Env ---\nTZ: ${tz} | Viewport: ${window.innerWidth}x${window.innerHeight};
+        if ((cleanMsg + envBlock).length <= 3000) {
+          msgInput.value = cleanMsg + envBlock;
+        }
+      }
+
+      try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+      submitBtn.disabled = true;
+      submitBtnText.innerHTML = '<span class="spinner mr-2"></span>Dispatching ticket...';
+    });
+  });
+</script>
+{% endblock %}

@@ -1,35 +1,187 @@
 <!DOCTYPE html>
-<!-- base.html : shared layout. Every page extends this. Put in /templates -->
-<html lang="en" class="dark">
+<html lang="en" class="dark scroll-smooth">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if csrf_token is defined %}
   <meta name="csrf-token" content="{{ csrf_token() }}">
+  {% endif %}
+  <meta name="theme-color" content="#020617">
+  <meta name="description" content="{% block meta_description %}M&K Nexus Cloud — Centralized Cloud Log Aggregation & Infrastructure Monitoring{% endblock %}">
   <title>{% block title %}M&K Nexus Cloud{% endblock %}</title>
+
+  <!-- Favicon (SVG Inline Cyan Cloud Icon - works without extra image file) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z'/></svg>">
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Tailwind & Icons -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <script src="https://unpkg.com/lucide@latest" defer></script>
+
+  {% block head %}{% endblock %}
+
   <style>
-    body{background:radial-gradient(1200px 600px at 10% -10%,rgba(34,211,238,.10),transparent),radial-gradient(900px 500px at 100% 0,rgba(16,185,129,.08),transparent),#020617}
-    .glass{backdrop-filter:blur(12px);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);border-radius:.75rem}
-    .inp{width:100%;background:rgba(2,6,23,.6);border:1px solid rgba(255,255,255,.12);border-radius:.5rem;padding:.6rem .8rem;color:#e2e8f0;outline:none;transition:.15s}
-    .inp:focus{border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.18)}
-    .btn{background:linear-gradient(90deg,#06b6d4,#10b981);color:#020617;font-weight:600;border-radius:.5rem;padding:.6rem 1rem;transition:.15s}
-    .btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
-    .btn2{border:1px solid rgba(255,255,255,.15);border-radius:.5rem;padding:.5rem .9rem;color:#cbd5e1;transition:.15s}.btn2:hover{background:rgba(255,255,255,.08)}
-    @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+    body {
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(34, 211, 238, 0.10), transparent),
+        radial-gradient(900px 500px at 100% 0, rgba(16, 185, 129, 0.08), transparent),
+        #020617;
+    }
+    .glass {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      border-radius: 0.75rem;
+    }
+    .inp {
+      width: 100%;
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 0.5rem;
+      padding: 0.6rem 0.85rem;
+      color: #e2e8f0;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .inp:focus {
+      border-color: #22d3ee;
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.18);
+    }
+    .inp:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .btn {
+      background: linear-gradient(90deg, #06b6d4, #10b981);
+      color: #020617;
+      font-weight: 600;
+      border-radius: 0.5rem;
+      padding: 0.6rem 1.1rem;
+      transition: filter 0.15s, transform 0.15s, opacity 0.15s;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn:active:not(:disabled) { transform: translateY(0); }
+    .btn:disabled, .btn2:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .btn2 {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 0.5rem;
+      padding: 0.5rem 0.95rem;
+      color: #cbd5e1;
+      transition: background 0.15s, color 0.15s;
+      cursor: pointer;
+    }
+    .btn2:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+
+    /* Reusable Loading Spinner */
+    .spinner {
+      width: 1rem; height: 1rem;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 9999px;
+      display: inline-block;
+      animation: spin 0.65s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #020617; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(34, 211, 238, 0.4); }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; animation: none !important; }
+    }
   </style>
 </head>
-<body class="text-slate-200 min-h-screen antialiased">
-  <!-- Flash toasts (Flask flash categories: success, danger, warning, info) -->
-  <div class="fixed top-4 right-4 z-50 space-y-2 w-80">
-  {% with msgs = get_flashed_messages(with_categories=true) %}{% for cat, m in msgs %}
-    <div class="glass p-3 text-sm border-l-4 {{ {'success':'border-emerald-400','danger':'border-red-500','warning':'border-amber-400'}.get(cat,'border-cyan-400') }}" onclick="this.remove()">{{ m }}</div>
-  {% endfor %}{% endwith %}
+<body class="text-slate-200 min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Flash Toasts -->
+  {% if get_flashed_messages is defined %}
+  <div id="toast-container" aria-live="polite" class="fixed top-4 right-4 z-50 space-y-2.5 w-80 max-w-[calc(100vw-2rem)]">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}
+        <div role="alert" class="flash-toast glass p-3.5 text-sm shadow-xl flex items-start justify-between gap-3 border-l-4 transition-opacity duration-300 {{ {'success':'border-emerald-400','danger':'border-rose-500','warning':'border-amber-400'}.get(cat,'border-cyan-400') }}">
+          <span class="leading-snug">{{ m }}</span>
+          <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-white text-xs leading-none p-0.5" aria-label="Close">✕</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
   </div>
+  {% endif %}
+
   {% block content %}{% endblock %}
-  <script>lucide.createIcons();</script>
-  {% block scripts %}{% endblock %}
+
+  <!-- Global Helpers (CSRF-aware fetch + dynamic toast API) -->
+  <script>
+    window.Nexus = {
+      csrfToken: document.querySelector('meta[name="csrf-token"]')?.content || '',
+      async api(url, options = {}) {
+        const headers = {
+          'Content-Type': 'application/json',
+          ...(this.csrfToken ? { 'X-CSRFToken': this.csrfToken } : {}),
+          ...(options.headers || {})
+        };
+        return fetch(url, { ...options, headers });
+      },
+      toast(message, type = 'info') {
+        const colors = {
+          success: 'border-emerald-400',
+          danger: 'border-rose-500',
+          warning: 'border-amber-400',
+          info: 'border-cyan-400'
+        };
+        let container = document.getElementById('toast-container');
+        if (!container) {
+          container = document.createElement('div');
+          container.id = 'toast-container';
+          container.className = 'fixed top-4 right-4 z-50 space-y-2.5 w-80 max-w-[calc(100vw-2rem)]';
+          document.body.appendChild(container);
+        }
+        const el = document.createElement('div');
+        el.setAttribute('role', 'alert');
+        el.className = glass p-3.5 text-sm shadow-xl flex items-start justify-between gap-3 border-l-4 transition-opacity duration-300 ${colors[type] || colors.info};
+        el.innerHTML = <span class="leading-snug"></span><button type="button" class="text-slate-400 hover:text-white text-xs leading-none p-0.5" aria-label="Close">✕</button>;
+        el.querySelector('span').textContent = message;
+        el.querySelector('button').onclick = () => el.remove();
+        container.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 5000);
+      }
+    };
+  </script>
+
   <script src="{{ url_for('static', filename='script.js') }}"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) lucide.createIcons();
+      document.querySelectorAll('.flash-toast').forEach((toast) => {
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 300);
+        }, 5000);
+      });
+    });
+  </script>
+  {% block scripts %}{% endblock %}
 </body>
 </html>

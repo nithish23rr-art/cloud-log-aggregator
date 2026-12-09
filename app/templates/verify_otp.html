@@ -1,27 +1,524 @@
 {% extends "base.html" %}
-{% block title %}Developer verification — M&K Nexus Cloud{% endblock %}
+{% block title %}Zero-Trust MFA Verification — M&K Nexus Cloud{% endblock %}
+
 {% block content %}
-<main class="min-h-screen grid place-items-center p-5">
-  <!-- Add a /verify_otp route that calls verify_developer_otp(email, otp). Pass `email` to the template. -->
-  <form method="POST" action="/verify_otp" id="f" class="glass p-8 w-full max-w-sm space-y-4 text-center">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="email" value="{{ email|default('') }}">
-    <input type="hidden" name="otp" id="otp">
-    <i data-lucide="shield-ellipsis" class="mx-auto text-emerald-400 w-9 h-9"></i>
-    <h1 class="text-xl font-semibold text-white">Enter your 6-digit code</h1>
-    <p class="text-xs text-slate-400">We emailed a code to {{ email|default('your developer email') }}.</p>
-    <div class="flex justify-center gap-2" id="boxes">
-      {% for i in range(6) %}<input inputmode="numeric" maxlength="1" class="inp !w-10 text-center text-lg font-mono">{% endfor %}
-    </div>
-    <button class="btn w-full">Verify access</button>
-    <button type="submit" formaction="/resend_otp" formnovalidate class="text-xs text-slate-400 hover:text-cyan-300">Resend code</button>
-  </form>
+<main class="min-h-screen relative overflow-hidden flex items-center justify-center px-4 py-10">
+  <!-- Ambient Security Glows -->
+  <div class="pointer-events-none absolute -top-28 left-1/4 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl"></div>
+  <div class="pointer-events-none absolute bottom-0 right-1/4 h-80 w-80 rounded-full bg-cyan-500/10 blur-3xl"></div>
+
+  <div class="w-full max-w-6xl grid lg:grid-cols-12 gap-8 items-center">
+
+    <!-- LEFT COLUMN: ZERO-TRUST MFA & DEVICE TRUST TELEMETRY -->
+    <section class="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-5 pr-2">
+      <div class="space-y-3.5">
+        <a href="/" class="inline-flex items-center gap-2.5 font-bold text-white tracking-tight">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-400 shadow-inner">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span class="text-lg">M&amp;K Nexus Cloud</span>
+            <span class="ml-2 font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-400/20">
+              ZERO-TRUST MFA v3.4
+            </span>
+          </div>
+        </a>
+
+        <h2 class="text-3xl font-extrabold text-white tracking-tight leading-tight pt-1">
+          Verify developer identity before <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">vault access.</span>
+        </h2>
+
+        <p class="text-sm text-slate-400 leading-relaxed">
+          Multi-factor verification prevents unauthorized API key generation, log tampering, and cluster configuration changes across Mumbai, London, and Singapore.
+        </p>
+      </div>
+
+      <!-- Cryptographic Challenge & Device Telemetry Card -->
+      <div class="glass p-4 space-y-3 border border-white/10 font-mono text-xs">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-slate-400">MFA CHALLENGE TELEMETRY</span>
+          <span class="text-emerald-400 flex items-center gap-1.5">
+            <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span> AWAITING TOKEN
+          </span>
+        </div>
+
+        <div class="space-y-2 pt-1 text-[11px]">
+          <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+            <span class="text-slate-400">Token Entropy</span>
+            <span class="text-cyan-300">6-Digit CSPRNG OTP</span>
+          </div>
+          <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+            <span class="text-slate-400">Replay Protection</span>
+            <span class="text-emerald-300">Single-Use Invalidated</span>
+          </div>
+          <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+            <span class="text-slate-400">Brute-Force Guard</span>
+            <span id="attemptCounterBadge" class="text-slate-200">0 / 5 Attempts Used</span>
+          </div>
+          <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+            <span class="text-slate-400">Session Fingerprint</span>
+            <span id="deviceFingerprint" class="text-cyan-300">Computing...</span>
+          </div>
+          <div class="flex justify-between rounded-lg bg-black/40 border border-white/5 px-3 py-2">
+            <span class="text-slate-400">Challenge TTL</span>
+            <span id="leftTtlTimer" class="text-amber-300">09:59 remaining</span>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-500">
+          <span>Relay: <strong class="text-slate-300">TLS 1.3 SMTP-Vault</strong></span>
+          <span>Audit: <strong class="text-cyan-400">#MK-MFA-VERIFY</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: 6-DIGIT OTP VERIFICATION CONSOLE -->
+    <section class="lg:col-span-7 w-full max-w-md mx-auto">
+      <!-- Top Back Link & Security Badge -->
+      <div class="mb-3 flex items-center justify-between text-xs text-slate-400">
+        <a href="{{ url_for('login') }}" class="inline-flex items-center gap-1.5 hover:text-cyan-300 transition">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          <span>Back to sign in</span>
+        </a>
+        <span class="inline-flex items-center gap-1.5 font-mono text-[11px] text-emerald-400/90">
+          <i data-lucide="lock" class="w-3 h-3"></i>
+          <span>Single-Use Token</span>
+        </span>
+      </div>
+
+      <!-- Main Glass Card -->
+      <div class="glass p-6 sm:p-8 shadow-2xl space-y-5">
+
+        <!-- 3-Step Verification Progress Bar -->
+        <div aria-label="Verification progress" class="grid grid-cols-3 gap-2 text-[11px] font-mono">
+          <div class="space-y-1.5">
+            <div class="h-1 rounded-full bg-emerald-400/70"></div>
+            <div class="text-emerald-400/80 flex items-center gap-1">
+              <span>✓</span><span>Credentials</span>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="h-1 rounded-full bg-cyan-400"></div>
+            <div class="text-cyan-300 font-semibold flex items-center gap-1">
+              <span>02.</span><span>Verify OTP</span>
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="h-1 rounded-full bg-white/10"></div>
+            <div class="text-slate-500 flex items-center gap-1">
+              <span>03.</span><span>Vault Access</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Header -->
+        <div class="text-center border-b border-white/10 pb-5">
+          <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-400 shadow-inner">
+            <i data-lucide="shield-ellipsis" class="w-6 h-6"></i>
+          </div>
+          <h1 class="mt-3.5 text-xl font-bold text-white tracking-tight">
+            Enter your 6-digit code
+          </h1>
+          <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+            We dispatched a one-time security code to
+            <span id="displayEmail" class="block font-mono text-cyan-300 mt-0.5 break-all">
+              {{ email|default('your registered developer email') }}
+            </span>
+          </p>
+        </div>
+
+        <!-- Brute-Force Lockout Banner (Hidden unless triggered) -->
+        <div id="lockoutBanner" class="hidden rounded-lg border border-rose-500/40 bg-rose-500/15 p-3 text-xs text-rose-200 flex items-start gap-2">
+          <i data-lucide="shield-alert" class="w-4 h-4 text-rose-400 shrink-0 mt-0.5"></i>
+          <div>
+            <div class="font-semibold text-rose-300">Security Rate-Limit Active</div>
+            <p class="text-[11px] mt-0.5">Too many verification attempts. Please wait <strong id="lockoutCountdown">60</strong>s or request a fresh code.</p>
+          </div>
+        </div>
+
+        <!-- Form -->
+        <form method="POST" action="/verify_otp" id="f" class="space-y-5" novalidate>
+          {% if csrf_token is defined %}
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% endif %}
+          <input type="hidden" name="email" id="hiddenEmailInput" value="{{ email|default('') }}">
+          <input type="hidden" name="otp" id="otp">
+
+          <!-- Honeypot Anti-Bot Trap -->
+          <div class="sr-only" aria-hidden="true">
+            <label for="otp_trap">Verification Token Confirm</label>
+            <input id="otp_trap" type="text" name="website" tabindex="-1" autocomplete="off">
+          </div>
+
+          <!-- 6-Digit Segmented Numeric OTP Boxes -->
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <label class="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                Verification Code
+              </label>
+
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  id="maskOtpBtn"
+                  class="font-mono text-[10px] text-slate-300 hover:text-white bg-white/5 border border-white/10 px-2 py-0.5 rounded inline-flex items-center gap-1 transition"
+                  title="Mask or reveal entered digits"
+                >
+                  <i data-lucide="eye-off" class="w-3 h-3"></i>
+                  <span id="maskBtnText">Mask</span>
+                </button>
+                <button
+                  type="button"
+                  id="clearOtpBtn"
+                  class="font-mono text-[10px] text-slate-300 hover:text-rose-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded inline-flex items-center gap-1 transition"
+                  title="Clear all boxes"
+                >
+                  <i data-lucide="x" class="w-3 h-3"></i>
+                  <span>Clear</span>
+                </button>
+                <button
+                  type="button"
+                  id="pasteOtpBtn"
+                  class="font-mono text-[10px] text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 border border-cyan-400/25 px-2 py-0.5 rounded inline-flex items-center gap-1 transition"
+                  title="Paste 6-digit code from clipboard"
+                >
+                  <i data-lucide="clipboard-paste" class="w-3 h-3"></i>
+                  <span>Paste</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-6 gap-2 sm:gap-2.5" id="boxes">
+              {% for i in range(6) %}
+              <input
+                type="text"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                maxlength="1"
+                autocomplete="one-time-code"
+                aria-label="Digit {{ i + 1 }}"
+                class="otp-box inp !px-0 h-12 sm:h-14 text-center text-lg sm:text-xl font-bold font-mono text-white focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/30 transition"
+                {% if i == 0 %}autofocus{% endif %}
+              >
+              {% endfor %}
+            </div>
+
+            <!-- Live Digit Progress & Expiration Status -->
+            <div class="mt-2.5 flex items-center justify-between text-[11px] font-mono">
+              <span id="digitProgress" class="text-slate-500">0 / 6 DIGITS ENTERED</span>
+              <span id="expiryTimer" class="text-amber-300/90">Expires in 10:00</span>
+            </div>
+          </div>
+
+          <!-- Primary Verify Button -->
+          <button id="verifyBtn" type="submit" class="btn w-full inline-flex items-center justify-center gap-2 text-sm py-2.5 shadow-lg shadow-emerald-500/15">
+            <i data-lucide="shield-check" class="w-4 h-4"></i>
+            <span id="verifyBtnText">Verify Developer Access</span>
+          </button>
+
+          <!-- Resend Code Section with Cooldown Guard -->
+          <div class="pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+            <span>Didn't receive the email?</span>
+            <button
+              id="resendBtn"
+              type="submit"
+              formaction="/resend_otp"
+              formnovalidate
+              class="font-medium text-cyan-300 hover:text-cyan-200 disabled:text-slate-500 disabled:cursor-not-allowed transition inline-flex items-center gap-1"
+            >
+              <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+              <span id="resendBtnText">Resend code</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Security Advisory Note -->
+        <div class="rounded-lg border border-white/10 bg-black/40 px-3.5 py-2.5 text-[11px] text-slate-400 flex items-start gap-2">
+          <i data-lucide="shield" class="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5"></i>
+          <span>Never share this 6-digit token. M&amp;K Nexus Cloud engineers will never ask for your OTP via chat or phone.</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
 </main>
 {% endblock %}
-{% block scripts %}<script>
-const bx=[...document.querySelectorAll('#boxes input')];
-bx.forEach((b,i)=>{b.addEventListener('input',()=>{b.value=b.value.replace(/\D/g,'');if(b.value&&bx[i+1])bx[i+1].focus();});
-  b.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!b.value&&bx[i-1])bx[i-1].focus();});
-  b.addEventListener('paste',e=>{const t=(e.clipboardData.getData('text')||'').replace(/\D/g,'').slice(0,6);if(!t)return;e.preventDefault();t.split('').forEach((c,j)=>bx[j].value=c);});});
-document.getElementById('f').addEventListener('submit',()=>{document.getElementById('otp').value=bx.map(b=>b.value).join('');});
-</script>{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    var form = document.getElementById('f');
+    var bx = Array.from(document.querySelectorAll('#boxes input'));
+    var hiddenOtp = document.getElementById('otp');
+    var hiddenEmail = document.getElementById('hiddenEmailInput');
+    var displayEmail = document.getElementById('displayEmail');
+    var digitProgress = document.getElementById('digitProgress');
+    var pasteBtn = document.getElementById('pasteOtpBtn');
+    var clearBtn = document.getElementById('clearOtpBtn');
+    var maskBtn = document.getElementById('maskOtpBtn');
+    var maskBtnText = document.getElementById('maskBtnText');
+    var verifyBtn = document.getElementById('verifyBtn');
+    var verifyBtnText = document.getElementById('verifyBtnText');
+    var resendBtn = document.getElementById('resendBtn');
+    var resendBtnText = document.getElementById('resendBtnText');
+    var expiryTimerEl = document.getElementById('expiryTimer');
+    var leftTtlEl = document.getElementById('leftTtlTimer');
+    var attemptBadge = document.getElementById('attemptCounterBadge');
+    var deviceFpEl = document.getElementById('deviceFingerprint');
+    var lockoutBanner = document.getElementById('lockoutBanner');
+    var lockoutCountdown = document.getElementById('lockoutCountdown');
+
+    var ATTEMPTS_KEY = 'nexus_otp_attempts';
+    var LOCKOUT_KEY = 'nexus_otp_lockout_until';
+    var isResendAction = false;
+    var isMasked = false;
+
+    // 1. Restore email from sessionStorage if template variable is empty
+    try {
+      var savedEmail = sessionStorage.getItem('nexus_recovery_email');
+      if (savedEmail && hiddenEmail && !hiddenEmail.value.trim()) {
+        hiddenEmail.value = savedEmail;
+        if (displayEmail) displayEmail.textContent = savedEmail;
+      }
+    } catch (e) {}
+
+    // 2. Compute Non-Tracking Session Device Fingerprint (SHA-256 of browser traits)
+    (async function computeDeviceFp() {
+      if (!deviceFpEl) return;
+      try {
+        var raw = [navigator.platform, navigator.language, screen.width + 'x' + screen.height, Intl.DateTimeFormat().resolvedOptions().timeZone].join('|');
+        if (window.crypto && window.crypto.subtle) {
+          var buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+          var hex = Array.from(new Uint8Array(buf)).map(function(b) { return b.toString(16).padStart(2, '0'); }).join('');
+          deviceFpEl.textContent = 'dev:' + hex.slice(0, 10);
+        } else {
+          deviceFpEl.textContent = 'dev:tls-verified';
+        }
+      } catch (e) {
+        deviceFpEl.textContent = 'dev:tls-verified';
+      }
+    })();
+
+    // 3. Brute-Force Lockout & Attempt Counter Check
+    function updateAttemptGuard() {
+      try {
+        var attempts = parseInt(sessionStorage.getItem(ATTEMPTS_KEY) || '0', 10);
+        if (attemptBadge) {
+          attemptBadge.textContent = attempts + ' / 5 Attempts Used';
+          attemptBadge.className = attempts >= 3 ? 'text-amber-300' : 'text-slate-200';
+        }
+
+        var lockUntil = parseInt(sessionStorage.getItem(LOCKOUT_KEY) || '0', 10);
+        var rem = Math.ceil((lockUntil - Date.now()) / 1000);
+        if (rem > 0) {
+          if (lockoutBanner) lockoutBanner.classList.remove('hidden');
+          if (lockoutCountdown) lockoutCountdown.textContent = rem;
+          if (verifyBtn) verifyBtn.disabled = true;
+          bx.forEach(function(b) { b.disabled = true; });
+          setTimeout(updateAttemptGuard, 1000);
+          return true;
+        } else if (lockUntil > 0) {
+          sessionStorage.removeItem(LOCKOUT_KEY);
+          sessionStorage.setItem(ATTEMPTS_KEY, '0');
+          if (lockoutBanner) lockoutBanner.classList.add('hidden');
+          if (verifyBtn) verifyBtn.disabled = false;
+          bx.forEach(function(b) { b.disabled = false; });
+        }
+      } catch (e) {}
+      return false;
+    }
+    updateAttemptGuard();
+
+    // 4. Mask / Unmask Digits Toggle
+    if (maskBtn && maskBtnText) {
+      maskBtn.addEventListener('click', function() {
+        isMasked = !isMasked;
+        bx.forEach(function(b) {
+          b.type = isMasked ? 'password' : 'text';
+        });
+        maskBtnText.textContent = isMasked ? 'Show' : 'Mask';
+      });
+    }
+
+    // 5. Clear All Boxes Button
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function() {
+        bx.forEach(function(b) { b.value = ''; });
+        syncOtpState(false);
+        if (bx[0]) bx[0].focus();
+      });
+    }
+
+    // 6. Sync boxes -> hidden input & auto-submit on 6th digit
+    function syncOtpState(autoSubmitWhenComplete) {
+      var code = bx.map(function(b) { return b.value; }).join('');
+      if (hiddenOtp) hiddenOtp.value = code;
+
+      bx.forEach(function(box) {
+        if (box.value) {
+          box.classList.add('border-emerald-400/50', 'bg-emerald-500/10');
+        } else {
+          box.classList.remove('border-emerald-400/50', 'bg-emerald-500/10');
+        }
+      });
+
+      if (digitProgress) {
+        digitProgress.textContent = code.length + ' / 6 DIGITS ENTERED';
+        digitProgress.className = code.length === 6 ? 'text-emerald-400 font-semibold' : 'text-slate-500';
+      }
+
+      if (autoSubmitWhenComplete && code.length === 6 && !updateAttemptGuard()) {
+        recordAttempt();
+        verifyBtn.disabled = true;
+        verifyBtnText.innerHTML = '<span class="spinner mr-2"></span>Verifying Token...';
+        form.submit();
+      }
+    }
+
+    function recordAttempt() {
+      try {
+        var attempts = parseInt(sessionStorage.getItem(ATTEMPTS_KEY) || '0', 10) + 1;
+        sessionStorage.setItem(ATTEMPTS_KEY, String(attempts));
+        if (attempts >= 5) {
+          sessionStorage.setItem(LOCKOUT_KEY, String(Date.now() + 60000));
+        }
+      } catch (e) {}
+    }
+
+    function fillFromString(raw) {
+      var digits = String(raw || '').replace(/\D/g, '').slice(0, 6);
+      if (!digits) return false;
+      digits.split('').forEach(function(ch, idx) {
+        if (bx[idx]) bx[idx].value = ch;
+      });
+      var nextFocus = Math.min(digits.length, bx.length - 1);
+      if (bx[nextFocus]) bx[nextFocus].focus();
+      syncOtpState(digits.length === 6);
+      return true;
+    }
+
+    // 7. Keyboard, Input & Paste Listeners for 6 Boxes
+    bx.forEach(function(b, i) {
+      b.addEventListener('input', function() {
+        var clean = b.value.replace(/\D/g, '');
+        if (clean.length > 1) {
+          fillFromString(clean);
+          return;
+        }
+        b.value = clean;
+        if (b.value && bx[i + 1]) {
+          bx[i + 1].focus();
+        }
+        syncOtpState(true);
+      });
+
+      b.addEventListener('keydown', function(e) {
+        if (e.key === 'Backspace' && !b.value && bx[i - 1]) {
+          bx[i - 1].focus();
+        } else if (e.key === 'ArrowLeft' && bx[i - 1]) {
+          e.preventDefault();
+          bx[i - 1].focus();
+        } else if (e.key === 'ArrowRight' && bx[i + 1]) {
+          e.preventDefault();
+          bx[i + 1].focus();
+        }
+      });
+
+      b.addEventListener('paste', function(e) {
+        var pasted = (e.clipboardData || window.clipboardData).getData('text') || '';
+        if (fillFromString(pasted)) {
+          e.preventDefault();
+        }
+      });
+
+      b.addEventListener('focus', function() {
+        b.select();
+      });
+    });
+
+    // 8. One-Click Clipboard Paste Button
+    if (pasteBtn) {
+      pasteBtn.addEventListener('click', async function() {
+        try {
+          var clipText = await navigator.clipboard.readText();
+          if (!fillFromString(clipText)) {
+            if (window.Nexus) Nexus.toast('No 6-digit numeric code found in clipboard.', 'warning');
+          }
+        } catch (err) {
+          if (bx[0]) bx[0].focus();
+          if (window.Nexus) Nexus.toast('Press Ctrl+V (or Cmd+V) to paste your code.', 'info');
+        }
+      });
+    }
+
+    // 9. Resend Button Flag & Cooldown Timer (30s)
+    if (resendBtn) {
+      resendBtn.addEventListener('click', function() {
+        isResendAction = true;
+        try {
+          localStorage.setItem('nexus_otp_resend_until', String(Date.now() + 30000));
+          sessionStorage.setItem(ATTEMPTS_KEY, '0');
+          sessionStorage.removeItem(LOCKOUT_KEY);
+        } catch (e) {}
+      });
+    }
+
+    function updateResendCooldown() {
+      try {
+        var until = parseInt(localStorage.getItem('nexus_otp_resend_until') || '0', 10);
+        var rem = Math.ceil((until - Date.now()) / 1000);
+        if (rem > 0 && resendBtn && resendBtnText) {
+          resendBtn.disabled = true;
+          resendBtnText.textContent = 'Resend in ' + rem + 's';
+          setTimeout(updateResendCooldown, 1000);
+        } else if (resendBtn && resendBtnText) {
+          localStorage.removeItem('nexus_otp_resend_until');
+          resendBtn.disabled = false;
+          resendBtnText.textContent = 'Resend code';
+        }
+      } catch (e) {}
+    }
+    updateResendCooldown();
+
+    // 10. Live 10-Minute Challenge Expiration Countdown
+    var secondsLeft = 600;
+    setInterval(function() {
+      if (secondsLeft <= 0) return;
+      secondsLeft--;
+      var mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+      var secs = String(secondsLeft % 60).padStart(2, '0');
+      var formatted = mins + ':' + secs;
+      if (expiryTimerEl) expiryTimerEl.textContent = 'Expires in ' + formatted;
+      if (leftTtlEl) leftTtlEl.textContent = formatted + ' remaining';
+    }, 1000);
+
+    // 11. Form Submit Validation
+    form.addEventListener('submit', function(e) {
+      if (isResendAction) {
+        if (resendBtnText) resendBtnText.textContent = 'Dispatching...';
+        return;
+      }
+
+      if (updateAttemptGuard()) {
+        e.preventDefault();
+        return;
+      }
+
+      var code = bx.map(function(b) { return b.value; }).join('');
+      if (hiddenOtp) hiddenOtp.value = code;
+
+      if (code.length !== 6) {
+        e.preventDefault();
+        var firstEmpty = bx.find(function(b) { return !b.value; }) || bx[0];
+        if (firstEmpty) firstEmpty.focus();
+        if (window.Nexus) Nexus.toast('Please enter all 6 digits of your verification code.', 'warning');
+        return;
+      }
+
+      recordAttempt();
+      verifyBtn.disabled = true;
+      verifyBtnText.innerHTML = '<span class="spinner mr-2"></span>Verifying Token...';
+    });
+  });
+</script>
+{% endblock %}

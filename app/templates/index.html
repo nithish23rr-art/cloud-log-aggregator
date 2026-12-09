@@ -1,152 +1,1128 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — M&K Nexus Cloud{% endblock %}
+{% block title %}Observability Console — M&K Nexus Cloud{% endblock %}
+
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+{% endblock %}
+
 {% block content %}
-<!-- TOP BAR -->
-<header class="sticky top-0 z-40 backdrop-blur-md bg-slate-950/70 border-b border-white/10">
-  <div class="max-w-7xl mx-auto flex items-center justify-between px-5 py-3">
-    <div class="flex items-center gap-2 font-semibold"><i data-lucide="shield-check" class="text-cyan-400"></i> M&amp;K Nexus Cloud
-      <span class="ml-3 text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/30">Vault secure</span>
-      <span id="ws" class="text-xs px-2 py-0.5 rounded-full bg-red-500/10 text-red-300">offline</span></div>
-    <div class="flex items-center gap-3 text-sm"><span class="text-slate-400">{{ current_user.username }} · {{ current_user.role }}</span><a class="btn2" href="{{ url_for('logout') }}">Sign out</a></div>
+<!-- TOP ENTERPRISE NAVBAR -->
+<header class="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/85 border-b border-white/10">
+  <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3">
+    <!-- Brand & Live Telemetry Status -->
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5 font-bold text-white tracking-tight">
+        <div class="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/30 bg-cyan-500/10 text-cyan-400">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+        </div>
+        <span>M&amp;K Nexus Cloud</span>
+      </div>
+
+      <div class="hidden sm:flex items-center gap-2 pl-3 border-l border-white/10">
+        <span class="inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/25">
+          <i data-lucide="lock" class="w-3 h-3"></i> Vault Secure
+        </span>
+        <span id="ws" class="inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-300 border border-rose-400/25">
+          <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span> offline
+        </span>
+      </div>
+    </div>
+
+    <!-- User Context & Navigation Actions -->
+    <div class="flex items-center gap-2.5 text-xs sm:text-sm">
+      <div class="hidden md:flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-xs text-slate-300">
+        <i data-lucide="user-check" class="w-3.5 h-3.5 text-cyan-400"></i>
+        <span>{{ current_user.username if current_user is defined else 'Operator' }}</span>
+        <span class="text-slate-600">|</span>
+        <span class="text-cyan-300">{{ current_user.role if current_user is defined else 'User' }}</span>
+      </div>
+
+      {% if current_user is defined and current_user.role == 'Admin' %}
+      <a class="btn2 text-xs inline-flex items-center gap-1.5" href="{{ url_for('complaints') }}">
+        <i data-lucide="life-buoy" class="w-3.5 h-3.5 text-amber-400"></i>
+        <span>Complaints</span>
+      </a>
+      {% endif %}
+
+      <a class="btn2 text-xs inline-flex items-center gap-1.5 hover:border-rose-400/40 hover:text-rose-300" href="{{ url_for('logout') }}">
+        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        <span>Sign out</span>
+      </a>
+    </div>
   </div>
 </header>
 
-<main class="max-w-7xl mx-auto p-5 space-y-5">
-  <!-- STATS -->
-  <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
-    <div class="glass p-4"><p class="text-xs text-slate-400">Logs shown</p><p id="sTotal" class="text-2xl font-semibold text-white">0</p></div>
-    <div class="glass p-4"><p class="text-xs text-slate-400">Errors</p><p id="sErr" class="text-2xl font-semibold text-red-400">0</p></div>
-    <div class="glass p-4"><p class="text-xs text-slate-400">Warnings</p><p id="sWarn" class="text-2xl font-semibold text-amber-300">0</p></div>
-    <div class="glass p-4"><p class="text-xs text-slate-400">Clusters</p><p class="text-2xl font-semibold text-cyan-300">3 <span class="text-xs text-slate-400">MUM · LON · SIN</span></p></div>
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+  <!-- CRITICAL THREAT ALERT BANNER (Auto-appears on High Threat / Critical Event) -->
+  <div id="criticalBanner" class="hidden rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 flex items-center justify-between gap-3 text-xs text-rose-200 shadow-lg">
+    <div class="flex items-center gap-2.5">
+      <span class="h-2.5 w-2.5 rounded-full bg-rose-500 animate-ping shrink-0"></span>
+      <span><strong class="text-rose-300 uppercase font-mono">High-Threat Anomaly Detected:</strong> <span id="criticalBannerMsg"></span></span>
+    </div>
+    <button type="button" onclick="document.getElementById('criticalBanner').classList.add('hidden')" class="text-rose-300 hover:text-white font-mono">Dismiss</button>
+  </div>
+
+  <!-- KPI METRICS STRIP -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Total Events Buffered</span>
+        <i data-lucide="database" class="w-4 h-4 text-cyan-400"></i>
+      </div>
+      <div class="mt-2 flex items-baseline justify-between">
+        <p id="sTotal" class="text-2xl font-bold text-white font-mono">0</p>
+        <span id="sRate" class="font-mono text-[11px] text-cyan-300/80">0 live/session</span>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-1">Max 250 ring-buffer</p>
+    </div>
+
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Errors &amp; Critical</span>
+        <i data-lucide="alert-octagon" class="w-4 h-4 text-rose-400"></i>
+      </div>
+      <div class="mt-2 flex items-baseline justify-between">
+        <p id="sErr" class="text-2xl font-bold text-rose-400 font-mono">0</p>
+        <span id="sErrPct" class="font-mono text-[11px] text-rose-300/80">0%</span>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-1">High-threat anomalies</p>
+    </div>
+
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Warnings</span>
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400"></i>
+      </div>
+      <p id="sWarn" class="mt-2 text-2xl font-bold text-amber-300 font-mono">0</p>
+      <p class="text-[11px] text-slate-500 mt-1">Elevated latency / alerts</p>
+    </div>
+
+    <div class="glass p-4">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Active Mesh Nodes</span>
+        <i data-lucide="globe" class="w-4 h-4 text-emerald-400"></i>
+      </div>
+      <p class="mt-2 text-2xl font-bold text-cyan-300 font-mono">
+        3 <span class="text-xs font-normal text-slate-400">MUM · LON · SIN</span>
+      </p>
+      <p class="text-[11px] text-emerald-400/80 mt-1 flex items-center gap-1">
+        <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> Multi-region sync active
+      </p>
+    </div>
   </section>
 
-  <!-- LIVE LOG TABLE -->
-  <section class="glass p-4">
-    <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
-      <h2 class="font-semibold text-white flex items-center gap-2"><i data-lucide="activity" class="w-4 text-emerald-400"></i> Live logs</h2>
-      <div class="flex gap-2">
-        <select id="flt" class="inp !w-auto"><option value="">All levels</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option></select>
-        <button onclick="openModal()" class="btn">Add log</button>
-        <button onclick="exportCsv()" class="btn2 flex items-center gap-1"><i data-lucide="file-down" class="w-4"></i> Export CSV</button>
+  <!-- LIVE SEVERITY DISTRIBUTION SPARKLINE BAR -->
+  <section class="glass px-4 py-3 space-y-2">
+    <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+      <span>STREAM SEVERITY DISTRIBUTION</span>
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-cyan-400"></span> INFO</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-400"></span> WARN</span>
+        <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-rose-500"></span> ERR/CRIT</span>
       </div>
     </div>
-    <div class="overflow-x-auto max-h-96 overflow-y-auto">
-      <table class="w-full text-sm"><thead class="text-left text-xs text-slate-400 sticky top-0 bg-slate-900"><tr><th class="py-2 pr-3">Time</th><th>Level</th><th>Tag</th><th>Message</th><th>Trace</th><th>Threat</th></tr></thead>
-      <tbody id="logs">
-      {% for l in logs %}
-        <tr class="border-t border-white/5 log-row" data-level="{{ l.level }}" data-ts="{{ l.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}" data-tag="{{ l.tag }}" data-score="{{ l.threat_score }}">
-          <td class="py-2 pr-3 whitespace-nowrap text-slate-400">{{ l.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-          <td><span class="lvl">{{ l.level }}</span></td><td>{{ l.tag }}</td>
-          <td class="msg max-w-md break-words">{{ l.message }}</td><td class="font-mono text-xs text-cyan-300">{{ l.trace_id }}</td>
-          <td><span class="thr">{{ l.threat_score }}</span></td></tr>
-      {% else %}<tr id="empty"><td colspan="6" class="py-8 text-center text-slate-500">No logs yet. Add your first log.</td></tr>{% endfor %}
-      </tbody></table>
+    <div class="h-2 w-full rounded-full bg-white/5 overflow-hidden flex">
+      <div id="barInfo" class="bg-cyan-400 transition-all duration-300" style="width: 100%"></div>
+      <div id="barWarn" class="bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+      <div id="barErr" class="bg-rose-500 transition-all duration-300" style="width: 0%"></div>
     </div>
   </section>
 
+  <!-- LIVE LOG EXPLORER -->
+  <section class="glass overflow-hidden shadow-2xl">
+    <!-- Top Header & Primary Actions -->
+    <div class="p-4 border-b border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white/[0.01]">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 border border-emerald-400/20 text-emerald-400">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="font-semibold text-white text-sm sm:text-base">Live Security &amp; System Logs</h2>
+            <span id="bufferedBadge" class="hidden font-mono text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30">
+              0 queued
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400">Press <kbd class="px-1 py-0.5 bg-white/10 rounded text-[10px] font-mono">/</kbd> to search or click any row to inspect payload</p>
+        </div>
+      </div>
+
+      <!-- Stream Control & Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="streamToggleBtn" onclick="toggleStreamPause()" class="btn2 text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
+          <i id="streamToggleIcon" data-lucide="pause" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span id="streamToggleText">Pause Stream</span>
+        </button>
+
+        <button type="button" onclick="openModal()" class="btn text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>Ingest Log</span>
+        </button>
+
+        <button type="button" onclick="exportVisibleJson()" class="btn2 text-xs py-1.5 px-3 inline-flex items-center gap-1.5" title="Download filtered view as JSON">
+          <i data-lucide="braces" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>JSON</span>
+        </button>
+
+        <button type="button" id="csvExportBtn" onclick="exportCsv()" class="btn2 text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
+          <i data-lucide="file-down" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>Compliance CSV</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Search & Quick Severity Filter Bar -->
+    <div class="px-4 py-2.5 border-b border-white/10 bg-black/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div class="relative flex-1 max-w-md">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input id="logSearch" type="text" placeholder="Search logs by message, service tag, or #MK-TRC ID..." class="inp pl-8 py-1.5 text-xs">
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono" id="sevPills">
+        <button type="button" data-sev="" class="sev-pill active px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-semibold transition">ALL</button>
+        <button type="button" data-sev="INFO" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-white transition">INFO</button>
+        <button type="button" data-sev="WARNING" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-amber-300 transition">WARN</button>
+        <button type="button" data-sev="ERROR" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-rose-300 transition">ERROR</button>
+        <button type="button" data-sev="CRITICAL" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-rose-300 transition">CRIT</button>
+        <button type="button" data-sev="SECURITY" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-fuchsia-300 transition">SEC</button>
+      </div>
+    </div>
+
+    <!-- Log Data Table -->
+    <div class="overflow-x-auto max-h-[26rem] overflow-y-auto">
+      <table class="w-full text-sm border-collapse">
+        <thead class="text-left text-[11px] font-mono uppercase tracking-wider text-slate-400 sticky top-0 z-10 bg-slate-950/95 border-b border-white/10">
+          <tr>
+            <th class="py-3 pl-4 pr-3">Timestamp</th>
+            <th class="py-3 px-3">Severity</th>
+            <th class="py-3 px-3">Service Tag</th>
+            <th class="py-3 px-3">Log Payload</th>
+            <th class="py-3 px-3">Trace ID</th>
+            <th class="py-3 pl-3 pr-4 text-right">Threat</th>
+          </tr>
+        </thead>
+        <tbody id="logs" class="divide-y divide-white/5">
+        {% for l in logs %}
+          <tr
+            class="log-row hover:bg-white/[0.04] transition cursor-pointer"
+            data-level="{{ l.level }}"
+            data-ts="{{ l.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}"
+            data-tag="{{ l.tag }}"
+            data-trace="{{ l.trace_id }}"
+            data-score="{{ l.threat_score }}"
+            onclick="openLogDrawer(this)"
+          >
+            <td class="py-3 pl-4 pr-3 whitespace-nowrap font-mono text-xs text-slate-400">
+              {{ l.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="lvl">{{ l.level }}</span>
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-xs text-slate-300">
+                {{ l.tag }}
+              </span>
+            </td>
+            <td class="msg py-3 px-3 max-w-md break-words text-xs sm:text-sm text-slate-200">
+              {{ l.message }}
+            </td>
+            <td class="py-3 px-3 whitespace-nowrap font-mono text-xs text-cyan-300" onclick="event.stopPropagation()">
+              <button type="button" onclick="copyText('{{ l.trace_id }}')" class="hover:underline inline-flex items-center gap-1" title="Copy Trace ID">
+                <span>{{ l.trace_id }}</span>
+                <i data-lucide="copy" class="w-3 h-3 text-slate-500"></i>
+              </button>
+            </td>
+            <td class="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+              <span class="thr">{{ l.threat_score }}</span>
+            </td>
+          </tr>
+        {% else %}
+          <tr id="empty">
+            <td colspan="6" class="py-12 text-center">
+              <i data-lucide="radar" class="w-8 h-8 text-slate-600 mx-auto mb-2"></i>
+              <div class="text-sm font-medium text-slate-300">No logs captured in this stream</div>
+              <p class="text-xs text-slate-500 mt-1">Click "Ingest Log" or push events via the Log Hub API below.</p>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TERMINAL & LIVE TELEMETRY GRID -->
   <div class="grid lg:grid-cols-2 gap-5">
-    <!-- TERMINAL (Socket.IO event: terminal_command -> terminal_response) -->
-    <section class="glass p-4">
-      <h2 class="font-semibold text-white flex items-center gap-2 mb-2"><i data-lucide="terminal" class="w-4 text-cyan-400"></i> Cloud terminal</h2>
-      <pre id="term" class="h-56 overflow-y-auto bg-black/50 rounded p-3 text-xs text-emerald-300 whitespace-pre-wrap">Type 'help' for commands: status, mesh-check, version, clear
+    <!-- CLOUD OPS TERMINAL -->
+    <section class="glass p-4 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="font-semibold text-white text-sm sm:text-base flex items-center gap-2">
+            <i data-lucide="terminal" class="w-4 h-4 text-cyan-400"></i>
+            <span>Cloud Ops Terminal</span>
+          </h2>
+          <div class="flex items-center gap-1.5 font-mono text-[10px]">
+            <button type="button" onclick="runQuickCmd('status')" class="px-2 py-0.5 rounded bg-white/5 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-white/10 transition">status</button>
+            <button type="button" onclick="runQuickCmd('mesh-check')" class="px-2 py-0.5 rounded bg-white/5 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-white/10 transition">mesh-check</button>
+            <button type="button" onclick="runQuickCmd('vault-audit')" class="px-2 py-0.5 rounded bg-white/5 hover:bg-cyan-500/20 text-slate-300 hover:text-cyan-300 border border-white/10 transition">vault-audit</button>
+            <button type="button" onclick="document.getElementById('term').textContent=''" class="px-2 py-0.5 rounded bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 transition">clear</button>
+          </div>
+        </div>
+        <pre id="term" class="h-56 overflow-y-auto rounded-lg border border-white/10 bg-black/60 p-3.5 font-mono text-xs text-emerald-300 whitespace-pre-wrap leading-relaxed">Type 'help' or click a command chip above (↑/↓ for history)
 </pre>
-      <form id="tf" class="flex gap-2 mt-2"><span class="text-emerald-400 font-mono pt-2">$</span><input id="tc" class="inp font-mono" autocomplete="off" placeholder="status"><button class="btn2">Run</button></form>
+      </div>
+
+      <form id="tf" class="flex items-center gap-2 mt-3">
+        <div class="relative flex-1">
+          <span class="text-emerald-400 font-mono text-xs absolute left-3 top-1/2 -translate-y-1/2 select-none">$</span>
+          <input id="tc" class="inp pl-7 py-1.5 font-mono text-xs" autocomplete="off" placeholder="status">
+        </div>
+        <button type="submit" class="btn2 py-1.5 px-3.5 text-xs font-medium">Run</button>
+      </form>
     </section>
 
-    <!-- LIVE TELEMETRY (subscribe_live_logs -> new_live_log) -->
-    <section class="glass p-4">
-      <h2 class="font-semibold text-white flex items-center gap-2 mb-2"><i data-lucide="radio" class="w-4 text-emerald-400"></i> Live telemetry</h2>
-      <div class="flex gap-2 mb-2"><input id="clu" class="inp" value="Company_A" placeholder="Cluster / company"><button onclick="subscribe()" class="btn2">Subscribe</button></div>
-      <ul id="tele" class="h-48 overflow-y-auto text-xs font-mono space-y-1 text-slate-300"><li class="text-slate-500">Not subscribed.</li></ul>
+    <!-- LIVE TELEMETRY STREAM -->
+    <section class="glass p-4 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="font-semibold text-white text-sm sm:text-base flex items-center gap-2">
+            <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
+            <span>Live Cluster Telemetry</span>
+          </h2>
+          <span id="teleCountBadge" class="font-mono text-[11px] text-slate-500">0 events</span>
+        </div>
+
+        <div class="flex gap-2 mb-3">
+          <input id="clu" class="inp py-1.5 text-xs font-mono" value="Company_A" placeholder="Cluster / Tenant ID">
+          <button type="button" onclick="subscribe()" class="btn2 py-1.5 px-3.5 text-xs whitespace-nowrap inline-flex items-center gap-1.5">
+            <i data-lucide="wifi" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Subscribe</span>
+          </button>
+        </div>
+      </div>
+
+      <ul id="tele" class="h-52 overflow-y-auto rounded-lg border border-white/10 bg-black/60 p-3.5 text-xs font-mono space-y-1.5 text-slate-300">
+        <li class="text-slate-500">Idle — enter a cluster name and click Subscribe to stream telemetry.</li>
+      </ul>
     </section>
   </div>
 
-  <!-- LOG HUB UPLOAD (POST /api/v3/hub/ingest) -->
-  <section class="glass p-4">
-    <h2 class="font-semibold text-white flex items-center gap-2 mb-3"><i data-lucide="upload-cloud" class="w-4 text-cyan-400"></i> Log Hub upload</h2>
-    <div class="grid md:grid-cols-3 gap-2">
-      <input id="hk" class="inp" type="password" placeholder="X-API-Key">
-      <input id="hf" class="inp" type="file" accept=".log,.txt">
-      <select id="hep" class="inp"><option value="/api/v3/hub/pull">Auto-pull company logs (API key only)</option><option value="/api/v3/hub/ingest">Log Hub (v3) - upload file</option><option value="/api/v2/ingest-logs">Enterprise (v2)</option></select>
+  <!-- SELF-SERVICE ENTERPRISE API KEY VAULT -->
+  <section class="glass p-5 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+      <div>
+        <h2 class="font-semibold text-white text-sm sm:text-base flex items-center gap-2">
+          <i data-lucide="key-round" class="w-4 h-4 text-cyan-400"></i>
+          <span>Enterprise API Key Vault (<code class="text-cyan-300 text-xs">mk_live_...</code>)</span>
+        </h2>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Generate instant Zero-Trust keys for Log Hub, Enterprise v2 Ingestion, and Alert Gateway.
+        </p>
+      </div>
+      <span class="font-mono text-[11px] text-emerald-300/80">Auto-synced to Cluster Registries</span>
     </div>
-    <button onclick="hubUpload()" class="btn mt-3">Analyze logs</button>
-    <div id="hubOut" class="mt-4 hidden space-y-3">
-      <div class="flex flex-wrap gap-3 items-center"><div class="glass px-4 py-2">Cluster: <b id="hCl"></b></div><div class="glass px-4 py-2">Threat index: <b id="hTi"></b></div><div class="glass px-4 py-2">Total: <b id="hTot"></b></div></div>
-      <div id="hSum" class="grid grid-cols-3 md:grid-cols-7 gap-2 text-center text-xs"></div>
-      <div class="overflow-x-auto max-h-72 overflow-y-auto"><table class="w-full text-xs"><thead class="text-slate-400 text-left"><tr><th>Category</th><th>Message</th><th>Score</th><th>Time</th></tr></thead><tbody id="hRows"></tbody></table></div>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 mb-1">Key Label</label>
+        <input id="newKeyLabel" type="text" placeholder="e.g. Prod-Cluster-API" class="inp text-xs">
+      </div>
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 mb-1">Tenant / Cluster Name</label>
+        <input id="newKeyCompany" type="text" value="{{ current_user.username if current_user is defined else 'M&K' }}-Cluster" placeholder="Cluster Name" class="inp text-xs font-mono">
+      </div>
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 mb-1">Target Mesh Region</label>
+        <select id="newKeyRegion" class="inp text-xs bg-slate-950 font-mono">
+          <option value="ap-south-1">ap-south-1 (Mumbai)</option>
+          <option value="eu-west-2">eu-west-2 (London)</option>
+          <option value="ap-southeast-1">ap-southeast-1 (Singapore)</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button id="genKeyBtn" type="button" onclick="generateApiKey()" class="btn w-full text-xs py-2 inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>+ Generate Live Key</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Newly Generated Key Banner (Shown once upon creation) -->
+    <div id="generatedKeyBox" class="hidden rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div>
+        <div class="text-[11px] font-mono text-emerald-300 uppercase">New Live API Key Generated (Auto-filled below):</div>
+        <code id="generatedKeyOut" class="font-mono text-white text-xs sm:text-sm break-all select-all"></code>
+      </div>
+      <button type="button" onclick="copyText(document.getElementById('generatedKeyOut').textContent)" class="btn2 text-xs py-1.5 px-3 shrink-0 inline-flex items-center gap-1.5">
+        <i data-lucide="copy" class="w-3.5 h-3.5 text-cyan-400"></i>
+        <span>Copy Key</span>
+      </button>
+    </div>
+
+    <!-- Active Keys Table -->
+    <div id="apiKeysWrap" class="{% if not user_api_keys %}hidden{% endif %} overflow-x-auto rounded-lg border border-white/10">
+      <table class="w-full text-xs border-collapse">
+        <thead class="text-slate-400 text-left font-mono uppercase text-[10px] bg-slate-950 border-b border-white/10">
+          <tr>
+            <th class="py-2.5 px-3">Label</th>
+            <th class="py-2.5 px-3">Cluster</th>
+            <th class="py-2.5 px-3">Region</th>
+            <th class="py-2.5 px-3">Key Preview</th>
+            <th class="py-2.5 px-3 text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody id="apiKeysBody" class="divide-y divide-white/5">
+          {% if user_api_keys is defined %}
+            {% for k in user_api_keys %}
+            <tr id="key-row-{{ k.id }}" class="hover:bg-white/[0.02]">
+              <td class="py-2 px-3 font-medium text-white">{{ k.label }}</td>
+              <td class="py-2 px-3 text-slate-300 font-mono">{{ k.company }}</td>
+              <td class="py-2 px-3 font-mono text-cyan-300">{{ k.region }}</td>
+              <td class="py-2 px-3 font-mono text-slate-400">{{ k.key_preview }}</td>
+              <td class="py-2 px-3 text-right">
+                <button
+                  type="button"
+                  onclick="revokeApiKey('{{ k.id }}', document.getElementById('key-row-{{ k.id }}'))"
+                  class="text-rose-400 hover:text-rose-300 text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/20 transition"
+                >
+                  Revoke
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- LOG HUB BATCH INGESTION & THREAT ANALYZER -->
+  <section class="glass p-5 space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+      <div>
+        <h2 class="font-semibold text-white text-sm sm:text-base flex items-center gap-2">
+          <i data-lucide="upload-cloud" class="w-4 h-4 text-cyan-400"></i>
+          <span>Log Hub Batch Ingestion &amp; Threat Analyzer</span>
+        </h2>
+        <p class="text-xs text-slate-400 mt-0.5">
+          Pull remote tenant logs via API Key or upload raw <code class="text-cyan-300">.log</code> / <code class="text-cyan-300">.txt</code> files for automated threat scoring.
+        </p>
+      </div>
+      <span class="font-mono text-[11px] text-slate-500">v2 / v3 Ingestion Engine</span>
+    </div>
+
+    <div class="grid md:grid-cols-3 gap-3">
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 mb-1">API Authentication Key</label>
+        <input id="hk" class="inp text-xs font-mono" type="password" placeholder="X-API-Key (mk_live_...)">
+      </div>
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 mb-1">Log File (Optional for Auto-Pull)</label>
+        <input id="hf" class="inp text-xs file:mr-3 file:rounded file:border-0 file:bg-cyan-500/20 file:px-2.5 file:py-1 file:text-xs file:text-cyan-300" type="file" accept=".log,.txt,.json,.ndjson">
+      </div>
+      <div>
+        <label class="block text-[11px] font-mono text-slate-400 mb-1">Ingestion Pipeline</label>
+        <select id="hep" class="inp text-xs bg-slate-950">
+          <option value="/api/v3/hub/pull">Auto-pull company logs (API key only)</option>
+          <option value="/api/v3/hub/ingest">Log Hub (v3) — Upload file</option>
+          <option value="/api/v2/ingest-logs">Enterprise (v2) — Legacy parser</option>
+        </select>
+      </div>
+    </div>
+
+    <div>
+      <button id="hubAnalyzeBtn" type="button" onclick="hubUpload()" class="btn text-xs inline-flex items-center gap-2">
+        <i data-lucide="cpu" class="w-4 h-4"></i>
+        <span id="hubBtnText">Analyze Logs</span>
+      </button>
+    </div>
+
+    <!-- Analysis Results -->
+    <div id="hubOut" class="pt-4 border-t border-white/10 hidden space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="rounded-lg border border-white/10 bg-black/40 px-4 py-2.5">
+          <span class="text-slate-400">Target Cluster:</span>
+          <strong id="hCl" class="text-white font-mono ml-1.5"></strong>
+        </div>
+        <div class="rounded-lg border border-white/10 bg-black/40 px-4 py-2.5">
+          <span class="text-slate-400">Cluster Threat Index:</span>
+          <strong id="hTi" class="text-amber-300 font-mono ml-1.5"></strong>
+        </div>
+        <div class="rounded-lg border border-white/10 bg-black/40 px-4 py-2.5">
+          <span class="text-slate-400">Logs Analyzed:</span>
+          <strong id="hTot" class="text-cyan-300 font-mono ml-1.5"></strong>
+        </div>
+      </div>
+
+      <div id="hSum" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2 text-center text-xs"></div>
+
+      <div class="overflow-x-auto max-h-72 overflow-y-auto rounded-lg border border-white/10">
+        <table class="w-full text-xs border-collapse">
+          <thead class="text-slate-400 text-left font-mono uppercase text-[10px] bg-slate-950 sticky top-0 border-b border-white/10">
+            <tr>
+              <th class="py-2.5 px-3">Category</th>
+              <th class="py-2.5 px-3">Event &amp; Remediation</th>
+              <th class="py-2.5 px-3">Threat</th>
+              <th class="py-2.5 px-3">Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="hRows" class="divide-y divide-white/5"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 </main>
 
-<!-- ADD LOG MODAL (POST /add_log) -->
-<div id="modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center p-5">
-  <form method="POST" action="{{ url_for('add_log') }}" class="glass p-6 w-full max-w-md space-y-3 bg-slate-900">
+<!-- ADD SECURE LOG MODAL (POST /add_log) -->
+<div id="modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm grid place-items-center p-4" onclick="closeModal()">
+  <form method="POST" action="{{ url_for('add_log') }}" class="glass p-6 w-full max-w-md space-y-4 bg-slate-950 shadow-2xl" onclick="event.stopPropagation()">
+    {% if csrf_token is defined %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <h3 class="font-semibold text-white">Add secure log</h3>
-    <select name="level" class="inp"><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option></select>
-    <input name="tag" class="inp" value="Python-Core" maxlength="50" placeholder="Tag">
-    <textarea name="message" class="inp" rows="4" maxlength="1000" required placeholder="Log message"></textarea>
-    <p class="text-xs text-slate-400">password= and api_key= values are masked automatically. A trace ID (#MK-TRC-…) is generated.</p>
-    <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="btn2">Cancel</button><button class="btn">Ingest log</button></div>
+    {% endif %}
+
+    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+      <h3 class="font-semibold text-white flex items-center gap-2">
+        <i data-lucide="file-plus-2" class="w-4 h-4 text-cyan-400"></i>
+        <span>Ingest Secure Log Event</span>
+      </h3>
+      <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-white text-xs">✕</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Severity Level</label>
+        <select name="level" class="inp text-xs bg-slate-950">
+          <option value="INFO">INFO</option>
+          <option value="WARNING">WARNING</option>
+          <option value="ERROR">ERROR</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Service Tag</label>
+        <input name="tag" class="inp text-xs font-mono" value="Python-Core" maxlength="50" placeholder="e.g. Auth-Service">
+      </div>
+    </div>
+
+    <div>
+      <label class="block text-xs text-slate-400 mb-1">Log Message Payload</label>
+      <textarea name="message" class="inp text-xs font-mono" rows="4" maxlength="1000" required placeholder="Enter event payload..."></textarea>
+    </div>
+
+    <div class="rounded-lg border border-cyan-400/20 bg-cyan-500/10 p-2.5 text-[11px] text-cyan-200/90 flex items-start gap-2">
+      <i data-lucide="shield" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
+      <span>Sensitive keys (<code>password=</code>, <code>api_key=</code>) are automatically redacted and assigned a unique <code>#MK-TRC-…</code> ID.</span>
+    </div>
+
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" onclick="closeModal()" class="btn2 text-xs">Cancel</button>
+      <button type="submit" class="btn text-xs">Ingest Log</button>
+    </div>
   </form>
+</div>
+
+<!-- SLIDE-OVER LOG INSPECTOR DRAWER -->
+<div id="logDrawerOverlay" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden opacity-0 transition-opacity duration-200" onclick="closeLogDrawer()">
+  <aside
+    id="logDrawerPanel"
+    class="fixed right-0 top-0 h-full w-full max-w-lg bg-slate-950 border-l border-white/10 p-6 overflow-y-auto shadow-2xl translate-x-full transition-transform duration-200 flex flex-col justify-between"
+    onclick="event.stopPropagation()"
+  >
+    <div class="space-y-5">
+      <div class="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+        <div>
+          <div class="flex items-center gap-2 font-mono text-xs text-cyan-400">
+            <span id="dTrace">#MK-TRC-000</span>
+            <span>•</span>
+            <span id="dLevel">INFO</span>
+          </div>
+          <h3 class="mt-1 text-base font-bold text-white">Event Telemetry Inspector</h3>
+        </div>
+        <button type="button" onclick="closeLogDrawer()" class="btn2 p-1.5" aria-label="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="glass p-3.5 grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <div class="text-slate-400">Service Tag</div>
+          <div id="dTag" class="font-mono text-white mt-0.5"></div>
+        </div>
+        <div>
+          <div class="text-slate-400">Threat Score</div>
+          <div id="dScore" class="font-mono text-amber-300 mt-0.5"></div>
+        </div>
+        <div class="col-span-2">
+          <div class="text-slate-400">Captured Timestamp</div>
+          <div id="dTs" class="font-mono text-slate-200 mt-0.5"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-mono uppercase tracking-wider text-slate-400">Raw / Formatted Payload</span>
+          <button type="button" id="dDownloadJsonBtn" class="text-[11px] font-mono text-cyan-400 hover:underline">Download JSON</button>
+        </div>
+        <pre id="dMsg" class="rounded-xl border border-white/10 bg-black/60 p-4 font-mono text-xs text-emerald-300 whitespace-pre-wrap break-words leading-relaxed"></pre>
+      </div>
+    </div>
+
+    <div class="border-t border-white/10 pt-4 mt-6 flex items-center justify-between gap-3">
+      <button type="button" id="dCopyTraceBtn" class="btn2 text-xs inline-flex items-center gap-1.5">
+        <i data-lucide="copy" class="w-3.5 h-3.5 text-cyan-400"></i>
+        <span>Copy Trace ID</span>
+      </button>
+      <button type="button" onclick="closeLogDrawer()" class="btn text-xs">Done</button>
+    </div>
+  </aside>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-const $=id=>document.getElementById(id);
-const COL={INFO:'text-cyan-300',WARNING:'text-amber-300',ERROR:'text-red-400',CRITICAL:'text-red-300 font-bold',SECURITY:'text-fuchsia-300'};
-function thrBadge(s){s=parseFloat(s);const c=s>=.8?'bg-red-500/20 text-red-300':s>=.4?'bg-amber-500/20 text-amber-300':'bg-emerald-500/20 text-emerald-300';return `<span class="px-2 py-0.5 rounded-full text-xs ${c}">${s}</span>`}
-function paint(){document.querySelectorAll('.log-row').forEach(r=>{const l=r.querySelector('.lvl');l.className='lvl '+(COL[r.dataset.level]||'');const t=r.querySelector('.thr');t.outerHTML=thrBadge(r.dataset.score)});stats();}
-function stats(){const rows=[...document.querySelectorAll('.log-row')];$('sTotal').textContent=rows.length;$('sErr').textContent=rows.filter(r=>['ERROR','CRITICAL'].includes(r.dataset.level)).length;$('sWarn').textContent=rows.filter(r=>r.dataset.level==='WARNING').length;}
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-paint();
-function openModal(){$('modal').classList.remove('hidden')}function closeModal(){$('modal').classList.add('hidden')}
-$('flt').onchange=e=>document.querySelectorAll('.log-row').forEach(r=>r.style.display=(!e.target.value||r.dataset.level===e.target.value)?'':'none');
+  function $(id) { return document.getElementById(id); }
 
-// ---- Socket.IO ----
-const socket=io();
-socket.on('connect',()=>{$('ws').textContent='live';$('ws').className='text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300'});
-socket.on('disconnect',()=>{$('ws').textContent='offline';$('ws').className='text-xs px-2 py-0.5 rounded-full bg-red-500/10 text-red-300'});
-socket.on('new_log',d=>{ // backend sends no score: mirror its rule (ERROR=0.98 else 0.01)
-  const e=$('empty');if(e)e.remove();
-  const score=d.level==='ERROR'?0.98:0.01, tr=document.createElement('tr');
-  tr.className='border-t border-white/5 log-row bg-cyan-400/10';tr.dataset.level=d.level;tr.dataset.ts=d.timestamp;tr.dataset.tag=d.tag;tr.dataset.score=score;
-  tr.innerHTML=`<td class="py-2 pr-3 whitespace-nowrap text-slate-400">${esc(d.timestamp)}</td><td><span class="lvl">${esc(d.level)}</span></td><td>${esc(d.tag)}</td><td class="msg max-w-md break-words">${esc(d.message)}</td><td class="font-mono text-xs text-cyan-300">${esc(d.trace_id)}</td><td><span class="thr"></span></td>`;
-  $('logs').prepend(tr);paint();setTimeout(()=>tr.classList.remove('bg-cyan-400/10'),2000);});
+  var COL = {
+    INFO: 'text-cyan-300',
+    WARNING: 'text-amber-300',
+    ERROR: 'text-rose-400',
+    CRITICAL: 'text-rose-300 font-bold',
+    SECURITY: 'text-fuchsia-300'
+  };
 
-// ---- Terminal ----
-$('tf').onsubmit=e=>{e.preventDefault();const c=$('tc').value.trim();if(!c)return;socket.emit('terminal_command',{command:c});$('tc').value='';};
-socket.on('terminal_response',d=>{const t=$('term');if(d.output.includes('CLEAR')){t.textContent='';return}t.textContent+=d.output;t.scrollTop=t.scrollHeight;});
+  var MAX_BUFFER_ROWS = 250;
+  var activeSeverity = '';
+  var isStreamPaused = false;
+  var queuedLogs = [];
+  var liveIncomingCount = 0;
+  var teleEventCount = 0;
+  var cmdHistory = [];
+  var cmdHistoryIdx = -1;
 
-// ---- Live telemetry (needs register_socket_events(socketio) in app.py) ----
-function subscribe(){$('tele').innerHTML='';socket.emit('subscribe_live_logs',{company:$('clu').value||'Default-Cluster'});}
-socket.on('live_response',d=>$('tele').insertAdjacentHTML('afterbegin',`<li class="text-emerald-300">${esc(d.status)}</li>`));
-socket.on('new_live_log',d=>$('tele').insertAdjacentHTML('afterbegin',`<li><span class="text-slate-500">${esc(d.timestamp)}</span> [${esc(d.cluster)}] ${esc(d.log)}</li>`));
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function(c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
 
-// ---- Compliance CSV (POST JSON; CSRF header required) ----
-async function exportCsv(){
-  const logs=[...document.querySelectorAll('.log-row')].map(r=>({timestamp:r.dataset.ts,severity:r.dataset.level,tag:r.dataset.tag,message:r.querySelector('.msg').textContent,threat_score:r.dataset.score}));
-  if(!logs.length)return alert('No logs to export.');
-  const r=await fetch('/api/v3/reports/export-csv',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':document.querySelector('meta[name=csrf-token]').content},body:JSON.stringify({logs})});
-  if(!r.ok)return alert('Export failed ('+r.status+')');
-  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='enterprise_compliance_report.csv';a.click();
-}
+  function formatVaultMsg(raw) {
+    return esc(raw).split('[REDACTED]').join(
+      '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-mono text-[11px]">[REDACTED]</span>'
+    );
+  }
 
-// ---- Log Hub upload (X-API-Key + multipart file) ----
-async function hubUpload(){
-  const ep=$('hep').value,pull=ep.endsWith('/pull'),f=$('hf').files[0],k=$('hk').value.trim();
-  if(!k||(!pull&&!f))return alert(pull?'API key is required.':'API key and a .log/.txt file are required.');
-  const fd=new FormData();if(!pull)fd.append('file',f);
-  try{
-    const r=await fetch(ep,{method:'POST',headers:{'X-API-Key':k},body:pull?undefined:fd});const d=await r.json();
-    if(!r.ok)return alert(d.error||'Upload failed');
-    const sum=d.category_summary||d.summary, data=d.categorized_data||d.detailed_logs;
-    $('hubOut').classList.remove('hidden');$('hCl').textContent=d.cluster_hub||d.company;$('hTi').textContent=d.cluster_threat_index;$('hTot').textContent=d.total_logs_analyzed||d.total_logs_processed;
-    $('hSum').innerHTML=Object.entries(sum).map(([n,v])=>`<div class="glass p-2"><div class="text-slate-400">${n}</div><div class="text-lg text-white">${v}</div></div>`).join('');
-    $('hRows').innerHTML=Object.entries(data).flatMap(([c,a])=>a.map(x=>`<tr class="border-t border-white/5"><td class="py-1 ${COL[c]||''}">${c}</td><td class="break-all">${esc(x.message)}</td><td>${thrBadge(x.threat_score)}</td><td class="text-slate-400">${x.timestamp}</td></tr>`)).join('');
-  }catch(e){alert('Network error: '+e.message)}
-}
+  function getCsrfToken() {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? (meta.getAttribute('content') || '') : '';
+  }
+
+  function copyText(txt) {
+    if (!txt) return;
+    navigator.clipboard.writeText(txt).then(function() {
+      if (window.Nexus) Nexus.toast('Copied ' + txt, 'success');
+    });
+  }
+
+  // ---- Self-Service API Key Vault ----
+  async function generateApiKey() {
+    var btn = $('genKeyBtn');
+    var label = ($('newKeyLabel') ? $('newKeyLabel').value.trim() : '') || 'Production Cluster Key';
+    var company = ($('newKeyCompany') ? $('newKeyCompany').value.trim() : '') || 'M&K-Cluster';
+    var region = ($('newKeyRegion') ? $('newKeyRegion').value : '') || 'ap-south-1';
+
+    if (btn) btn.disabled = true;
+    try {
+      var res = await fetch('/api/keys/generate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCsrfToken()
+        },
+        body: JSON.stringify({ label: label, company: company, region: region })
+      });
+      var data = await res.json();
+      if (!res.ok) {
+        if (window.Nexus) Nexus.toast(data.error || 'Could not generate API key.', 'danger');
+        return;
+      }
+
+      if ($('hk')) $('hk').value = data.api_key;
+      if ($('generatedKeyOut')) $('generatedKeyOut').textContent = data.api_key;
+      if ($('generatedKeyBox')) $('generatedKeyBox').classList.remove('hidden');
+      if ($('apiKeysWrap')) $('apiKeysWrap').classList.remove('hidden');
+
+      var tbody = $('apiKeysBody');
+      if (tbody) {
+        var tr = document.createElement('tr');
+        tr.id = 'key-row-' + data.id;
+        tr.className = 'hover:bg-white/[0.02] bg-cyan-400/10';
+        tr.innerHTML =
+          '<td class="py-2 px-3 font-medium text-white">' + esc(data.label) + '</td>' +
+          '<td class="py-2 px-3 text-slate-300 font-mono">' + esc(data.company) + '</td>' +
+          '<td class="py-2 px-3 font-mono text-cyan-300">' + esc(data.region) + '</td>' +
+          '<td class="py-2 px-3 font-mono text-slate-400">' + esc(data.preview) + '</td>' +
+          '<td class="py-2 px-3 text-right">' +
+            '<button type="button" onclick="revokeApiKey(\'' + esc(data.id) + '\', document.getElementById(\'key-row-' + esc(data.id) + '\'))" ' +
+            'class="text-rose-400 hover:text-rose-300 text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/20 transition">Revoke</button>' +
+          '</td>';
+        tbody.prepend(tr);
+      }
+
+      copyText(data.api_key);
+      if (window.Nexus) Nexus.toast('Live API key generated and auto-filled into Log Hub.', 'success');
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Network error: ' + err.message, 'danger');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function revokeApiKey(keyId, rowEl) {
+    if (!keyId) return;
+    try {
+      var res = await fetch('/api/keys/revoke/' + encodeURIComponent(keyId), {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCsrfToken() }
+      });
+      if (res.ok) {
+        if (rowEl && rowEl.parentNode) rowEl.parentNode.removeChild(rowEl);
+        if (window.Nexus) Nexus.toast('API key revoked immediately.', 'warning');
+      }
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Failed to revoke key.', 'danger');
+    }
+  }
+
+  function thrBadge(s) {
+    var val = parseFloat(s) || 0;
+    var cls = val >= 0.8
+      ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+      : val >= 0.4
+        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+        : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25';
+    return '<span class="inline-block px-2 py-0.5 rounded-full font-mono text-[11px] ' + cls + '">' + val.toFixed(2) + '</span>';
+  }
+
+  function stats() {
+    var rows = Array.from(document.querySelectorAll('.log-row'));
+    var total = rows.length;
+    var errCount = rows.filter(function(r) {
+      return r.dataset.level === 'ERROR' || r.dataset.level === 'CRITICAL' || r.dataset.level === 'SECURITY';
+    }).length;
+    var warnCount = rows.filter(function(r) {
+      return r.dataset.level === 'WARNING';
+    }).length;
+    var infoCount = Math.max(0, total - errCount - warnCount);
+
+    $('sTotal').textContent = total;
+    $('sErr').textContent = errCount;
+    $('sWarn').textContent = warnCount;
+    $('sRate').textContent = liveIncomingCount + ' live/session';
+    $('sErrPct').textContent = total > 0 ? Math.round((errCount / total) * 100) + '% ratio' : '0%';
+
+    if (total > 0) {
+      $('barInfo').style.width = ((infoCount / total) * 100) + '%';
+      $('barWarn').style.width = ((warnCount / total) * 100) + '%';
+      $('barErr').style.width = ((errCount / total) * 100) + '%';
+    } else {
+      $('barInfo').style.width = '100%';
+      $('barWarn').style.width = '0%';
+      $('barErr').style.width = '0%';
+    }
+  }
+
+  function paint() {
+    document.querySelectorAll('.log-row').forEach(function(r) {
+      var l = r.querySelector('.lvl');
+      if (l) l.className = 'lvl font-mono text-xs ' + (COL[r.dataset.level] || 'text-slate-300');
+      var t = r.querySelector('.thr');
+      if (t) t.outerHTML = thrBadge(r.dataset.score);
+      var m = r.querySelector('.msg');
+      if (m && !m.dataset.vaultFormatted) {
+        m.dataset.vaultFormatted = '1';
+        m.innerHTML = formatVaultMsg(m.textContent);
+      }
+    });
+    stats();
+  }
+
+  function filterLogs() {
+    var query = ($('logSearch') ? $('logSearch').value : '').trim().toLowerCase();
+
+    document.querySelectorAll('.log-row').forEach(function(r) {
+      var matchesSev = !activeSeverity || r.dataset.level === activeSeverity;
+      var text = (r.dataset.tag + ' ' + r.dataset.trace + ' ' + r.querySelector('.msg').textContent).toLowerCase();
+      var matchesQuery = !query || text.indexOf(query) !== -1;
+      r.style.display = (matchesSev && matchesQuery) ? '' : 'none';
+    });
+  }
+
+  function appendLogRow(d) {
+    var e = $('empty');
+    if (e) e.remove();
+    var fallback = (d.level === 'ERROR' || d.level === 'CRITICAL' || d.level === 'SECURITY') ? 0.95 : 0.10;
+    var score = d.score !== undefined ? d.score : (d.threat_score !== undefined ? d.threat_score : fallback);
+    var tbody = $('logs');
+
+    var existing = tbody.querySelectorAll('.log-row');
+    if (existing.length >= MAX_BUFFER_ROWS) {
+      existing[existing.length - 1].remove();
+    }
+
+    if (d.level === 'CRITICAL' || score >= 0.8) {
+      var banner = $('criticalBanner');
+      var bannerMsg = $('criticalBannerMsg');
+      if (banner && bannerMsg) {
+        bannerMsg.textContent = '[' + (d.tag || 'System') + '] ' + (d.message || 'Critical event');
+        banner.classList.remove('hidden');
+      }
+    }
+
+    var tr = document.createElement('tr');
+    tr.className = 'log-row hover:bg-white/[0.04] transition cursor-pointer bg-cyan-400/10';
+    tr.dataset.level = d.level;
+    tr.dataset.ts = d.timestamp;
+    tr.dataset.tag = d.tag;
+    tr.dataset.trace = d.trace_id || '';
+    tr.dataset.score = score;
+    tr.onclick = function() { openLogDrawer(tr); };
+
+    tr.innerHTML =
+      '<td class="py-3 pl-4 pr-3 whitespace-nowrap font-mono text-xs text-slate-400">' + esc(d.timestamp) + '</td>' +
+      '<td class="py-3 px-3 whitespace-nowrap"><span class="lvl">' + esc(d.level) + '</span></td>' +
+      '<td class="py-3 px-3 whitespace-nowrap"><span class="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-xs text-slate-300">' + esc(d.tag) + '</span></td>' +
+      '<td class="msg py-3 px-3 max-w-md break-words text-xs sm:text-sm text-slate-200" data-vault-formatted="1">' + formatVaultMsg(d.message) + '</td>' +
+      '<td class="py-3 px-3 whitespace-nowrap font-mono text-xs text-cyan-300">' + esc(d.trace_id) + '</td>' +
+      '<td class="py-3 pl-3 pr-4 text-right whitespace-nowrap"><span class="thr"></span></td>';
+
+    tbody.prepend(tr);
+    paint();
+    filterLogs();
+    setTimeout(function() { tr.classList.remove('bg-cyan-400/10'); }, 2000);
+  }
+
+  function toggleStreamPause() {
+    isStreamPaused = !isStreamPaused;
+    var btnText = $('streamToggleText');
+    var badge = $('bufferedBadge');
+
+    if (isStreamPaused) {
+      btnText.textContent = 'Resume Stream';
+      if (window.Nexus) Nexus.toast('Live log stream paused. New logs will queue.', 'warning');
+    } else {
+      btnText.textContent = 'Pause Stream';
+      badge.classList.add('hidden');
+      while (queuedLogs.length > 0) {
+        appendLogRow(queuedLogs.shift());
+      }
+      if (window.Nexus) Nexus.toast('Live log stream resumed.', 'success');
+    }
+  }
+
+  function openModal() { $('modal').classList.remove('hidden'); }
+  function closeModal() { $('modal').classList.add('hidden'); }
+
+  function openLogDrawer(row) {
+    if (!row) return;
+    var overlay = $('logDrawerOverlay');
+    var panel = $('logDrawerPanel');
+    var trace = row.dataset.trace || 'N/A';
+    var rawMsg = row.querySelector('.msg').textContent.trim();
+
+    var formattedMsg = rawMsg;
+    try {
+      if ((rawMsg.startsWith('{') && rawMsg.endsWith('}')) || (rawMsg.startsWith('[') && rawMsg.endsWith(']'))) {
+        formattedMsg = JSON.stringify(JSON.parse(rawMsg), null, 2);
+      }
+    } catch (err) {}
+
+    $('dTrace').textContent = trace;
+    $('dLevel').textContent = row.dataset.level || 'INFO';
+    $('dTag').textContent = row.dataset.tag || 'General';
+    $('dScore').textContent = row.dataset.score || '0.00';
+    $('dTs').textContent = row.dataset.ts || '';
+    $('dMsg').textContent = formattedMsg;
+    $('dCopyTraceBtn').onclick = function() { copyText(trace); };
+
+    $('dDownloadJsonBtn').onclick = function() {
+      var payload = {
+        trace_id: trace,
+        timestamp: row.dataset.ts,
+        severity: row.dataset.level,
+        tag: row.dataset.tag,
+        threat_score: parseFloat(row.dataset.score) || 0,
+        message: rawMsg
+      };
+      var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (trace.replace(/[^a-zA-Z0-9_-]/g, '') || 'log_event') + '.json';
+      a.click();
+    };
+
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(function() {
+      overlay.classList.remove('opacity-0');
+      panel.classList.remove('translate-x-full');
+    });
+  }
+
+  function closeLogDrawer() {
+    var overlay = $('logDrawerOverlay');
+    var panel = $('logDrawerPanel');
+    overlay.classList.add('opacity-0');
+    panel.classList.add('translate-x-full');
+    setTimeout(function() { overlay.classList.add('hidden'); }, 200);
+  }
+
+  function exportVisibleJson() {
+    var visibleRows = Array.from(document.querySelectorAll('.log-row')).filter(function(r) {
+      return r.style.display !== 'none';
+    });
+    if (!visibleRows.length) {
+      if (window.Nexus) Nexus.toast('No visible logs to export.', 'warning');
+      return;
+    }
+    var data = visibleRows.map(function(r) {
+      return {
+        timestamp: r.dataset.ts,
+        severity: r.dataset.level,
+        tag: r.dataset.tag,
+        trace_id: r.dataset.trace,
+        threat_score: parseFloat(r.dataset.score) || 0,
+        message: r.querySelector('.msg').textContent.trim()
+      };
+    });
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'nexus_filtered_logs_' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    if (window.Nexus) Nexus.toast('Exported ' + data.length + ' logs as JSON.', 'success');
+  }
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      closeModal();
+      closeLogDrawer();
+    } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+      e.preventDefault();
+      if ($('logSearch')) $('logSearch').focus();
+    }
+  });
+
+  document.querySelectorAll('.sev-pill').forEach(function(pill) {
+    pill.addEventListener('click', function() {
+      activeSeverity = pill.dataset.sev;
+      document.querySelectorAll('.sev-pill').forEach(function(p) {
+        p.className = 'sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-white transition';
+      });
+      pill.className = 'sev-pill active px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-semibold transition';
+      filterLogs();
+    });
+  });
+
+  paint();
+  if ($('logSearch')) $('logSearch').addEventListener('input', filterLogs);
+
+  // ---- Socket.IO Real-Time Stream ----
+  var socket = io();
+  socket.on('connect', function() {
+    $('ws').innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span> live';
+    $('ws').className = 'inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/25';
+  });
+
+  socket.on('disconnect', function() {
+    $('ws').innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span> offline';
+    $('ws').className = 'inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-300 border border-rose-400/25';
+  });
+
+  socket.on('new_log', function(d) {
+    liveIncomingCount++;
+    if (isStreamPaused) {
+      queuedLogs.push(d);
+      var badge = $('bufferedBadge');
+      badge.textContent = queuedLogs.length + ' queued';
+      badge.classList.remove('hidden');
+      return;
+    }
+    appendLogRow(d);
+  });
+
+  // ---- Cloud Ops Terminal with Command History ----
+  function runQuickCmd(cmd) {
+    socket.emit('terminal_command', { command: cmd });
+  }
+
+  $('tf').onsubmit = function(e) {
+    e.preventDefault();
+    var c = $('tc').value.trim();
+    if (!c) return;
+    cmdHistory.unshift(c);
+    cmdHistoryIdx = -1;
+    socket.emit('terminal_command', { command: c });
+    $('tc').value = '';
+  };
+
+  $('tc').addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
+      e.preventDefault();
+      if (cmdHistoryIdx + 1 < cmdHistory.length) {
+        cmdHistoryIdx++;
+        $('tc').value = cmdHistory[cmdHistoryIdx];
+      }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (cmdHistoryIdx > 0) {
+        cmdHistoryIdx--;
+        $('tc').value = cmdHistory[cmdHistoryIdx];
+      } else {
+        cmdHistoryIdx = -1;
+        $('tc').value = '';
+      }
+    }
+  });
+
+  socket.on('terminal_response', function(d) {
+    var t = $('term');
+    if (d.output.indexOf('CLEAR') !== -1) {
+      t.textContent = '';
+      return;
+    }
+    t.textContent += d.output;
+    t.scrollTop = t.scrollHeight;
+  });
+
+  // ---- Live Telemetry Pub/Sub ----
+  function subscribe() {
+    teleEventCount = 0;
+    $('teleCountBadge').textContent = '0 events';
+    $('tele').innerHTML = '';
+    socket.emit('subscribe_live_logs', { company: $('clu').value || 'Default-Cluster' });
+  }
+
+  socket.on('live_response', function(d) {
+    $('tele').insertAdjacentHTML('afterbegin', '<li class="text-emerald-300">● ' + esc(d.status) + '</li>');
+  });
+
+  socket.on('new_live_log', function(d) {
+    teleEventCount++;
+    $('teleCountBadge').textContent = teleEventCount + ' events';
+    var line = d.log || ('[' + (d.severity || 'INFO') + '] [' + (d.tag || 'MESH') + '] ' + (d.message || ''));
+    var cluster = d.cluster || d.company || d.region || 'M&K-Mesh';
+    $('tele').insertAdjacentHTML('afterbegin', '<li><span class="text-slate-500">' + esc(d.timestamp) + '</span> <span class="text-cyan-400">[' + esc(cluster) + ']</span> ' + formatVaultMsg(line) + '</li>');
+  });
+
+  // ---- Compliance CSV Export ----
+  async function exportCsv() {
+    var logs = Array.from(document.querySelectorAll('.log-row')).map(function(r) {
+      return {
+        timestamp: r.dataset.ts,
+        severity: r.dataset.level,
+        tag: r.dataset.tag,
+        message: r.querySelector('.msg').textContent.trim(),
+        threat_score: r.dataset.score
+      };
+    });
+
+    if (!logs.length) {
+      if (window.Nexus) Nexus.toast('No logs available to export.', 'warning');
+      return;
+    }
+
+    var btn = $('csvExportBtn');
+    btn.disabled = true;
+    try {
+      var r = await fetch('/api/v3/reports/export-csv', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCsrfToken()
+        },
+        body: JSON.stringify({ logs: logs })
+      });
+      if (!r.ok) {
+        if (window.Nexus) Nexus.toast('Compliance export failed (HTTP ' + r.status + ')', 'danger');
+        return;
+      }
+      var disp = r.headers.get('Content-Disposition') || '';
+      var match = disp.match(/filename=([^;]+)/i);
+      var filename = match ? match[1].trim() : ('mknexus_compliance_audit_' + new Date().toISOString().slice(0, 10) + '.csv');
+
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob());
+      a.download = filename;
+      a.click();
+      if (window.Nexus) Nexus.toast('SOC2 Compliance CSV report downloaded.', 'success');
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Network error during export.', 'danger');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---- Log Hub Batch Upload & Analyzer ----
+  async function hubUpload() {
+    var ep = $('hep').value;
+    var pull = ep.endsWith('/pull');
+    var f = $('hf').files[0];
+    var k = $('hk').value.trim();
+
+    if (!k || (!pull && !f)) {
+      if (window.Nexus) Nexus.toast(pull ? 'X-API-Key is required for auto-pull.' : 'Both X-API-Key and a .log/.txt/.json file are required.', 'warning');
+      return;
+    }
+
+    var btn = $('hubAnalyzeBtn');
+    var btnTxt = $('hubBtnText');
+    btn.disabled = true;
+    btnTxt.innerHTML = '<span class="spinner mr-2"></span>Analyzing logs...';
+
+    var fd = new FormData();
+    if (!pull) fd.append('file', f);
+
+    try {
+      var r = await fetch(ep, {
+        method: 'POST',
+        headers: { 'X-API-Key': k },
+        body: pull ? undefined : fd
+      });
+      var d = await r.json();
+      if (!r.ok) {
+        if (window.Nexus) Nexus.toast(d.error || 'Log Hub ingestion failed.', 'danger');
+        return;
+      }
+
+      var sum = d.category_summary || d.summary || {};
+      var data = d.categorized_data || d.detailed_logs || {};
+
+      $('hubOut').classList.remove('hidden');
+      $('hCl').textContent = d.cluster_hub || d.company || 'Default';
+      $('hTi').textContent = d.cluster_threat_index || '0.0';
+      $('hTot').textContent = d.total_logs_analyzed || d.total_logs_processed || 0;
+
+      $('hSum').innerHTML = Object.entries(sum).map(function(entry) {
+        return '<div class="rounded-lg border border-white/10 bg-black/40 p-2.5"><div class="text-[11px] text-slate-400">' + esc(entry[0]) + '</div><div class="text-base font-bold font-mono text-white mt-0.5">' + esc(entry[1]) + '</div></div>';
+      }).join('');
+
+      $('hRows').innerHTML = Object.entries(data).flatMap(function(entry) {
+        var cat = entry[0];
+        var arr = entry[1] || [];
+        return arr.map(function(x) {
+          var teamHtml = x.team
+            ? '<div class="text-[11px] text-cyan-300/90 mt-1">→ ' + esc(x.team) + ': ' + esc(x.reason || '') + (x.fix ? ' · fix: ' + esc(x.fix) : '') + '</div>'
+            : '';
+          return '<tr class="hover:bg-white/[0.02]"><td class="py-2 px-3 font-mono ' + (COL[cat] || 'text-slate-300') + '">' + esc(cat) + '</td><td class="py-2 px-3 break-all text-slate-200">' + formatVaultMsg(x.message) + teamHtml + '</td><td class="py-2 px-3">' + thrBadge(x.threat_score) + '</td><td class="py-2 px-3 font-mono text-slate-400 whitespace-nowrap">' + esc(x.timestamp) + '</td></tr>';
+        });
+      }).join('');
+
+      if (window.Nexus) Nexus.toast('Batch analysis completed.', 'success');
+    } catch (e) {
+      if (window.Nexus) Nexus.toast('Network error: ' + e.message, 'danger');
+    } finally {
+      btn.disabled = false;
+      btnTxt.textContent = 'Analyze Logs';
+    }
+  }
 </script>
 {% endblock %}
-

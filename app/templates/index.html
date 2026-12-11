@@ -3,6 +3,7 @@
 
 {% block head %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 {% endblock %}
 
 {% block content %}
@@ -35,7 +36,16 @@
         <span class="text-cyan-300">{{ current_user.role if current_user is defined else 'User' }}</span>
       </div>
 
+      <a class="btn2 text-xs inline-flex items-center gap-1.5" href="/health">
+        <i data-lucide="heart-pulse" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span>Health</span>
+      </a>
+
       {% if current_user is defined and current_user.role == 'Admin' %}
+      <button type="button" onclick="triggerRetentionPurge()" class="btn2 text-xs inline-flex items-center gap-1.5" title="Enforce Log Retention Policy">
+        <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-400"></i>
+        <span>Retention</span>
+      </button>
       <a class="btn2 text-xs inline-flex items-center gap-1.5" href="{{ url_for('complaints') }}">
         <i data-lucide="life-buoy" class="w-3.5 h-3.5 text-amber-400"></i>
         <span>Complaints</span>
@@ -127,6 +137,80 @@
     </div>
   </section>
 
+  <!-- 24-HOUR TIME-SERIES TELEMETRY & CUSTOM ALERT RULES ENGINE -->
+  <section class="grid lg:grid-cols-3 gap-5">
+    <!-- Left 2 Columns: Time-Series Chart -->
+    <div class="glass p-4 lg:col-span-2 flex flex-col justify-between space-y-3">
+      <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+        <div>
+          <h2 class="font-semibold text-white text-sm sm:text-base flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-cyan-400"></i>
+            <span>24-Hour Telemetry Time-Series (INFO / WARN / ERR)</span>
+          </h2>
+          <p class="text-[11px] text-slate-400">Hourly event ingestion volume &amp; anomaly spikes</p>
+        </div>
+        <button type="button" onclick="loadTimeSeriesChart()" class="btn2 text-[11px] py-1 px-2.5 font-mono inline-flex items-center gap-1">
+          <i data-lucide="refresh-cw" class="w-3 h-3 text-cyan-400"></i>
+          <span>Refresh</span>
+        </button>
+      </div>
+      <div class="relative h-56 w-full">
+        <canvas id="telemetryChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Right Column: Custom Alert Rules + Slack/Teams Webhook -->
+    <div class="glass p-4 flex flex-col justify-between space-y-3">
+      <div class="border-b border-white/10 pb-2.5">
+        <h2 class="font-semibold text-white text-sm sm:text-base flex items-center gap-2">
+          <i data-lucide="bell-ring" class="w-4 h-4 text-rose-400"></i>
+          <span>Custom Alert Rules &amp; Webhooks</span>
+        </h2>
+        <p class="text-[11px] text-slate-400">Trigger Slack / MS Teams alerts on threshold breach</p>
+      </div>
+
+      <div class="space-y-2 text-xs">
+        <input id="ruleName" type="text" placeholder="Rule Name (e.g. Prod Error Spike)" class="inp py-1.5 text-xs">
+
+        <div class="grid grid-cols-3 gap-1.5">
+          <select id="ruleLevel" class="inp py-1.5 text-xs bg-slate-950 font-mono">
+            <option value="ERROR">ERROR</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="WARNING">WARNING</option>
+            <option value="ANY">ANY</option>
+          </select>
+          <input id="ruleThreshold" type="number" min="1" value="5" title="Hit Count Threshold" placeholder="Hits (5)" class="inp py-1.5 text-xs font-mono">
+          <input id="ruleWindow" type="number" min="1" value="10" title="Window in Minutes" placeholder="Mins (10)" class="inp py-1.5 text-xs font-mono">
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5">
+          <select id="ruleChannel" class="inp py-1.5 text-xs bg-slate-950 font-mono">
+            <option value="slack">Slack</option>
+            <option value="teams">MS Teams</option>
+          </select>
+          <input id="ruleWebhook" type="url" placeholder="https://hooks.slack.com/..." class="inp py-1.5 text-xs font-mono col-span-2">
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" onclick="createAlertRule()" class="btn flex-1 text-xs py-1.5 justify-center">
+            + Save Rule
+          </button>
+          <button type="button" onclick="testAlertWebhook()" class="btn2 text-xs py-1.5 px-2.5 font-mono text-amber-300 border-amber-400/30" title="Send Test Ping">
+            Test Webhook
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Alert Rules List -->
+      <div class="pt-2 border-t border-white/10">
+        <div class="text-[10px] font-mono uppercase text-slate-400 mb-1.5">Active Alert Monitors</div>
+        <ul id="alertRulesList" class="max-h-24 overflow-y-auto space-y-1.5 text-[11px] font-mono text-slate-300">
+          <li class="text-slate-500">Loading rules...</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
   <!-- LIVE LOG EXPLORER -->
   <section class="glass overflow-hidden shadow-2xl">
     <!-- Top Header & Primary Actions -->
@@ -170,20 +254,51 @@
       </div>
     </div>
 
-    <!-- Search & Quick Severity Filter Bar -->
-    <div class="px-4 py-2.5 border-b border-white/10 bg-black/20 flex flex-col md:flex-row md:items-center justify-between gap-3">
-      <div class="relative flex-1 max-w-md">
-        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-        <input id="logSearch" type="text" placeholder="Search logs by message, service tag, or #MK-TRC ID..." class="inp pl-8 py-1.5 text-xs">
+   <!-- Search & Quick Severity Filter Bar -->
+    <div class="px-4 py-3 border-b border-white/10 bg-black/20 space-y-2.5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <!-- View Mode Toggle: Live Stream vs Error Grouping (x37 times) -->
+        <div class="inline-flex rounded-lg border border-white/10 bg-slate-950 p-0.5 text-[11px] font-mono shrink-0">
+          <button type="button" id="viewRawBtn" onclick="switchLogView('raw')" class="px-3 py-1 rounded-md bg-cyan-500/20 text-cyan-300 font-semibold transition">
+            Live Stream
+          </button>
+          <button type="button" id="viewGroupedBtn" onclick="switchLogView('grouped')" class="px-3 py-1 rounded-md text-slate-400 hover:text-white transition inline-flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-3 h-3 text-amber-400"></i>
+            <span>Grouped Issues</span>
+          </button>
+        </div>
+
+        <!-- Keyword + Date Range Search -->
+        <div class="flex flex-wrap items-center gap-2 flex-1 justify-end">
+          <div class="relative flex-1 min-w-[200px] max-w-xs">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="logSearch" type="text" placeholder="Message, tag, or #MK-TRC..." class="inp pl-8 py-1.5 text-xs">
+          </div>
+
+          <input id="startDate" type="date" title="From Date" class="inp py-1.5 px-2.5 text-xs font-mono w-auto bg-slate-950 text-slate-300">
+          <span class="text-slate-500 text-xs">→</span>
+          <input id="endDate" type="date" title="To Date" class="inp py-1.5 px-2.5 text-xs font-mono w-auto bg-slate-950 text-slate-300">
+ 
+          <button type="button" onclick="runServerSearch()" class="btn2 py-1.5 px-3 text-xs font-mono text-cyan-300 border-cyan-400/30">
+            Query DB
+          </button>
+          <button type="button" onclick="resetLogFilters()" class="btn2 py-1.5 px-2.5 text-xs font-mono text-slate-400" title="Reset Filters">
+            Reset
+          </button>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono" id="sevPills">
-        <button type="button" data-sev="" class="sev-pill active px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-semibold transition">ALL</button>
-        <button type="button" data-sev="INFO" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-white transition">INFO</button>
-        <button type="button" data-sev="WARNING" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-amber-300 transition">WARN</button>
-        <button type="button" data-sev="ERROR" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-rose-300 transition">ERROR</button>
-        <button type="button" data-sev="CRITICAL" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-rose-300 transition">CRIT</button>
-        <button type="button" data-sev="SECURITY" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-fuchsia-300 transition">SEC</button>
+      <!-- Severity Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono" id="sevPills">
+          <button type="button" data-sev="" class="sev-pill active px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-semibold transition">ALL</button>
+          <button type="button" data-sev="INFO" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-white transition">INFO</button>
+          <button type="button" data-sev="WARNING" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-amber-300 transition">WARN</button>
+          <button type="button" data-sev="ERROR" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-rose-300 transition">ERROR</button>
+          <button type="button" data-sev="CRITICAL" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-rose-300 transition">CRIT</button>
+          <button type="button" data-sev="SECURITY" class="sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-fuchsia-300 transition">SEC</button>
+        </div>
+        <span id="searchStatusText" class="text-[11px] font-mono text-slate-400"></span>
       </div>
     </div>
 
@@ -1122,5 +1237,333 @@
       btnTxt.textContent = 'Analyze Logs';
     }
   }
+  // ----  Error Grouping (x15 times), Date-Range Search & Retention ----
+  var currentViewMode = 'raw';
+
+  async function switchLogView(mode) {
+    currentViewMode = mode;
+    var rawBtn = $('viewRawBtn');
+    var grpBtn = $('viewGroupedBtn');
+
+    if (mode === 'raw') {
+      rawBtn.className = 'px-3 py-1 rounded-md bg-cyan-500/20 text-cyan-300 font-semibold transition';
+      grpBtn.className = 'px-3 py-1 rounded-md text-slate-400 hover:text-white transition inline-flex items-center gap-1.5';
+      await runServerSearch();
+      return;
+    }
+
+    grpBtn.className = 'px-3 py-1 rounded-md bg-amber-500/20 text-amber-300 font-semibold transition inline-flex items-center gap-1.5';
+    rawBtn.className = 'px-3 py-1 rounded-md text-slate-400 hover:text-white transition';
+
+    var q = ($('logSearch') ? $('logSearch').value.trim() : '');
+    var url = '/api/logs/grouped?level=' + encodeURIComponent(activeSeverity) + '&q=' + encodeURIComponent(q);
+
+    try {
+      var res = await fetch(url);
+      var data = await res.json();
+      var tbody = $('logs');
+      tbody.innerHTML = '';
+
+      if (!data.groups || !data.groups.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-10 text-center text-xs text-slate-400 font-mono">No grouped patterns found for current filter.</td></tr>';
+        $('searchStatusText').textContent = '0 issue groups';
+        return;
+      }
+
+      $('searchStatusText').textContent = data.total_groups + ' deduplicated issue groups';
+      data.groups.forEach(function(g) {
+        var tr = document.createElement('tr');
+        tr.className = 'log-row hover:bg-white/[0.04] transition cursor-pointer';
+        tr.dataset.level = g.level;
+        tr.dataset.ts = g.last_seen;
+        tr.dataset.tag = g.tag;
+        tr.dataset.trace = g.latest_trace_id || g.fingerprint;
+        tr.dataset.score = g.max_threat_score;
+        tr.onclick = function() { openLogDrawer(tr); };
+
+        var countBadge = g.count > 1
+          ? '<span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">x' + g.count + ' times</span>'
+          : '<span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono bg-white/5 text-slate-400">x1</span>';
+
+        tr.innerHTML =
+          '<td class="py-3 pl-4 pr-3 whitespace-nowrap font-mono text-xs text-slate-400">Last: ' + esc(g.last_seen) + '</td>' +
+          '<td class="py-3 px-3 whitespace-nowrap"><span class="lvl">' + esc(g.level) + '</span></td>' +
+          '<td class="py-3 px-3 whitespace-nowrap"><span class="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-xs text-slate-300">' + esc(g.tag) + '</span></td>' +
+          '<td class="msg py-3 px-3 max-w-md break-words text-xs sm:text-sm text-slate-200" data-vault-formatted="1">' + formatVaultMsg(g.message) + countBadge + '</td>' +
+          '<td class="py-3 px-3 whitespace-nowrap font-mono text-xs text-cyan-300">' + esc(g.latest_trace_id || g.fingerprint) + '</td>' +
+          '<td class="py-3 pl-3 pr-4 text-right whitespace-nowrap"><span class="thr"></span></td>';
+        tbody.appendChild(tr);
+      });
+      paint();
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Failed to load grouped issues.', 'danger');
+    }
+  }
+
+  async function runServerSearch() {
+    if (currentViewMode === 'grouped') {
+      return switchLogView('grouped');
+    }
+    var q = ($('logSearch') ? $('logSearch').value.trim() : '');
+    var sDate = ($('startDate') ? $('startDate').value : '');
+    var eDate = ($('endDate') ? $('endDate').value : '');
+
+    var params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (activeSeverity) params.set('level', activeSeverity);
+    if (sDate) params.set('start_date', sDate);
+    if (eDate) params.set('end_date', eDate);
+
+    try {
+      var res = await fetch('/api/logs/search?' + params.toString());
+      var data = await res.json();
+      var tbody = $('logs');
+      tbody.innerHTML = '';
+
+      if (!data.logs || !data.logs.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="py-10 text-center text-xs text-slate-400 font-mono">No matching logs found in database.</td></tr>';
+        $('searchStatusText').textContent = '0 results';
+        stats();
+        return;
+      }
+
+      $('searchStatusText').textContent = 'Showing ' + data.count + ' DB records';
+      data.logs.forEach(function(d) {
+        var tr = document.createElement('tr');
+        tr.className = 'log-row hover:bg-white/[0.04] transition cursor-pointer';
+        tr.dataset.level = d.level;
+        tr.dataset.ts = d.timestamp;
+        tr.dataset.tag = d.tag;
+        tr.dataset.trace = d.trace_id || '';
+        tr.dataset.score = d.threat_score;
+        tr.onclick = function() { openLogDrawer(tr); };
+
+        tr.innerHTML =
+          '<td class="py-3 pl-4 pr-3 whitespace-nowrap font-mono text-xs text-slate-400">' + esc(d.timestamp) + '</td>' +
+          '<td class="py-3 px-3 whitespace-nowrap"><span class="lvl">' + esc(d.level) + '</span></td>' +
+          '<td class="py-3 px-3 whitespace-nowrap"><span class="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2 py-0.5 font-mono text-xs text-slate-300">' + esc(d.tag) + '</span></td>' +
+          '<td class="msg py-3 px-3 max-w-md break-words text-xs sm:text-sm text-slate-200" data-vault-formatted="1">' + formatVaultMsg(d.message) + '</td>' +
+          '<td class="py-3 px-3 whitespace-nowrap font-mono text-xs text-cyan-300">' + esc(d.trace_id) + '</td>' +
+          '<td class="py-3 pl-3 pr-4 text-right whitespace-nowrap"><span class="thr"></span></td>';
+        tbody.appendChild(tr);
+      });
+      paint();
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Database search error.', 'danger');
+    }
+  }
+
+  function resetLogFilters() {
+    if ($('logSearch')) $('logSearch').value = '';
+    if ($('startDate')) $('startDate').value = '';
+    if ($('endDate')) $('endDate').value = '';
+    activeSeverity = '';
+    document.querySelectorAll('.sev-pill').forEach(function(p) {
+      p.className = p.dataset.sev === ''
+        ? 'sev-pill active px-2.5 py-1 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 font-semibold transition'
+        : 'sev-pill px-2.5 py-1 rounded-md bg-white/5 text-slate-400 border border-white/10 hover:text-white transition';
+    });
+    switchLogView('raw');
+  }
+
+  async function triggerRetentionPurge() {
+    var daysStr = prompt('Purge logs older than how many days? (Default: 30)', '30');
+    if (daysStr === null) return;
+    var days = parseInt(daysStr, 10) || 30;
+    try {
+      var res = await fetch('/api/logs/retention', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCsrfToken()
+        },
+        body: JSON.stringify({ days: days })
+      });
+      var data = await res.json();
+      if (res.ok) {
+        if (window.Nexus) Nexus.toast('Retention Cleanup: Deleted ' + data.deleted_logs + ' logs older than ' + data.retention_days + ' days.', 'success');
+        runServerSearch();
+      } else {
+        if (window.Nexus) Nexus.toast(data.error || 'Retention purge failed.', 'danger');
+      }
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Network error during retention cleanup.', 'danger');
+    }
+  }
+
+  // ---- Time-Series Chart & Custom Alert Rules + Webhooks ----
+  var telemetryChartInstance = null;
+
+  async function loadTimeSeriesChart() {
+    var canvas = $('telemetryChart');
+    if (!canvas || typeof Chart === 'undefined') return;
+    try {
+      var res = await fetch('/api/metrics/timeseries');
+      var data = await res.json();
+      if (!res.ok) return;
+
+      if (telemetryChartInstance) {
+        telemetryChartInstance.destroy();
+      }
+
+      telemetryChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels: data.labels || [],
+          datasets: [
+            {
+              label: 'INFO',
+              data: data.info || [],
+              borderColor: '#22d3ee',
+              backgroundColor: 'rgba(34, 211, 238, 0.12)',
+              tension: 0.35,
+              fill: true,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'WARNING',
+              data: data.warning || [],
+              borderColor: '#fbbf24',
+              backgroundColor: 'rgba(251, 191, 36, 0.12)',
+              tension: 0.35,
+              fill: true,
+              borderWidth: 2,
+              pointRadius: 2
+            },
+            {
+              label: 'ERROR / CRIT',
+              data: data.error || [],
+              borderColor: '#f43f5e',
+              backgroundColor: 'rgba(244, 63, 94, 0.18)',
+              tension: 0.35,
+              fill: true,
+              borderWidth: 2.5,
+              pointRadius: 3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { family: 'monospace', size: 11 } } }
+          },
+          scales: {
+            x: { ticks: { color: '#64748b', maxTicksLimit: 12, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { beginAtZero: true, ticks: { color: '#64748b', precision: 0, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.06)' } }
+          }
+        }
+      });
+    } catch (err) {}
+  }
+
+  async function loadAlertRules() {
+    var list = $('alertRulesList');
+    if (!list) return;
+    try {
+      var res = await fetch('/api/alerts/rules');
+      var data = await res.json();
+      if (!data.rules || !data.rules.length) {
+        list.innerHTML = '<li class="text-slate-500">No active rules yet. Create one above.</li>';
+        return;
+      }
+      list.innerHTML = data.rules.map(function(r) {
+        var hookTag = r.has_webhook
+          ? '<span class="text-emerald-400">[' + esc(r.channel_type.toUpperCase()) + ']</span>'
+          : '<span class="text-slate-500">[UI-ONLY]</span>';
+        return '<li class="flex items-center justify-between gap-2 rounded bg-black/40 border border-white/10 px-2.5 py-1.5">' +
+          '<div class="truncate"><strong class="text-white">' + esc(r.name) + '</strong> ' + hookTag +
+          ' <span class="text-slate-400">(' + esc(r.level_filter) + ' ≥' + r.threshold_count + '/' + r.window_minutes + 'm)</span></div>' +
+          '<button type="button" onclick="deleteAlertRule(' + r.id + ')" class="text-rose-400 hover:text-rose-300 shrink-0">✕</button>' +
+        '</li>';
+      }).join('');
+    } catch (err) {}
+  }
+
+  async function createAlertRule() {
+    var name = ($('ruleName') ? $('ruleName').value.trim() : '');
+    if (!name) {
+      if (window.Nexus) Nexus.toast('Enter an alert rule name.', 'warning');
+      return;
+    }
+    var payload = {
+      name: name,
+      level_filter: $('ruleLevel').value,
+      threshold_count: parseInt($('ruleThreshold').value, 10) || 5,
+      window_minutes: parseInt($('ruleWindow').value, 10) || 10,
+      channel_type: $('ruleChannel').value,
+      webhook_url: $('ruleWebhook').value.trim()
+    };
+    try {
+      var res = await fetch('/api/alerts/rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify(payload)
+      });
+      var data = await res.json();
+      if (res.ok) {
+        if ($('ruleName')) $('ruleName').value = '';
+        if (window.Nexus) Nexus.toast('Alert rule "' + data.name + '" activated.', 'success');
+        loadAlertRules();
+      } else {
+        if (window.Nexus) Nexus.toast(data.error || 'Failed to save rule.', 'danger');
+      }
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Network error saving rule.', 'danger');
+    }
+  }
+
+  async function deleteAlertRule(ruleId) {
+    try {
+      var res = await fetch('/api/alerts/rules/' + ruleId + '/delete', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCsrfToken() }
+      });
+      if (res.ok) {
+        loadAlertRules();
+        if (window.Nexus) Nexus.toast('Alert rule removed.', 'warning');
+      }
+    } catch (err) {}
+  }
+
+  async function testAlertWebhook() {
+    var url = ($('ruleWebhook') ? $('ruleWebhook').value.trim() : '');
+    var channel = ($('ruleChannel') ? $('ruleChannel').value : 'slack');
+    if (!url) {
+      if (window.Nexus) Nexus.toast('Paste a Slack or Teams Webhook URL first.', 'warning');
+      return;
+    }
+    try {
+      var res = await fetch('/api/alerts/test-webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrfToken() },
+        body: JSON.stringify({ webhook_url: url, channel_type: channel })
+      });
+      var data = await res.json();
+      if (res.ok) {
+        if (window.Nexus) Nexus.toast('Test alert delivered (' + data.detail + ')!', 'success');
+      } else {
+        if (window.Nexus) Nexus.toast(data.error || 'Webhook test failed.', 'danger');
+      }
+    } catch (err) {
+      if (window.Nexus) Nexus.toast('Webhook request failed.', 'danger');
+    }
+  }
+
+  socket.on('alert_triggered', function(ev) {
+    var banner = $('criticalBanner');
+    var bannerMsg = $('criticalBannerMsg');
+    if (banner && bannerMsg) {
+      bannerMsg.textContent = 'RULE TRIGGERED [' + ev.rule_name + '] — ' + ev.hits + ' hits on ' + ev.tag + ': ' + ev.message;
+      banner.classList.remove('hidden');
+    }
+    if (window.Nexus) Nexus.toast('🚨 Alert Rule Triggered: ' + ev.rule_name, 'danger');
+    loadAlertRules();
+  });
+
+  loadTimeSeriesChart();
+  loadAlertRules();
 </script>
 {% endblock %}

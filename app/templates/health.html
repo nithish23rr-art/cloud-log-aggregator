@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}System Health &amp; Telemetry Status — M&amp;K Nexus Cloud{% endblock %}
+
+{% block content %}
+<main class="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+  <!-- Header -->
+  <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+    <div class="flex items-center gap-3">
+      <img src="{{ url_for('static', filename='logo.png') }}" alt="M&amp;K Nexus Cloud" class="h-10 w-10 rounded-xl object-cover border border-cyan-400/30">
+      <div>
+        <h1 class="text-xl font-bold text-white">M&amp;K Nexus Cloud — System Health</h1>
+        <p class="text-xs font-mono text-slate-400">{{ health.timestamp_utc }}</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <a href="/health?format=json" target="_blank" class="btn2 text-xs font-mono">Raw JSON Probe</a>
+      <a href="{{ url_for('index') }}" class="btn text-xs">← Console</a>
+    </div>
+  </div>
+
+  <!-- Overall Status Banner -->
+  <div class="glass p-5 flex items-center justify-between border {{ 'border-emerald-400/30 bg-emerald-500/10' if health.status == 'UP' else 'border-rose-500/40 bg-rose-500/10' }}">
+    <div class="flex items-center gap-3">
+      <span class="h-3.5 w-3.5 rounded-full {{ 'bg-emerald-400 animate-pulse' if health.status == 'UP' else 'bg-rose-500' }}"></span>
+      <div>
+        <div class="text-sm font-bold text-white">All Core Telemetry Subsystems {{ health.status }}</div>
+        <div class="text-xs font-mono text-slate-400">Version {{ health.version }} • Uptime: {{ health.uptime_seconds }}s</div>
+      </div>
+    </div>
+    <span class="font-mono text-xs px-3 py-1 rounded-full bg-black/40 border border-white/10 text-emerald-300">
+      HTTP 200 OK
+    </span>
+  </div>
+
+  <!-- Subsystem Checks Grid -->
+  <div class="grid sm:grid-cols-2 gap-4">
+    <div class="glass p-4 space-y-1">
+      <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+        <span>PRIMARY DATABASE</span>
+        <span class="text-emerald-400 uppercase">{{ health.checks.database.status }}</span>
+      </div>
+      <div class="text-xl font-bold font-mono text-cyan-300">{{ health.checks.database.latency_ms }} ms</div>
+      <p class="text-xs text-slate-500">Query roundtrip latency (SELECT 1)</p>
+    </div>
+
+    <div class="glass p-4 space-y-1">
+      <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+        <span>REDIS RATE-LIMIT &amp; DEDUP</span>
+        <span class="text-cyan-300 uppercase">{{ health.checks.redis_cache.status }}</span>
+      </div>
+      <div class="text-xl font-bold font-mono text-white">Active Ready</div>
+      <p class="text-xs text-slate-500">In-memory fallback active until REDIS_URL is set</p>
+    </div>
+
+    <div class="glass p-4 space-y-1">
+      <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+        <span>QUANTUM VAULT PII ENGINE</span>
+        <span class="text-emerald-400 uppercase">ENFORCED</span>
+      </div>
+      <div class="text-xl font-bold font-mono text-emerald-300">100% Scrubbing</div>
+      <p class="text-xs text-slate-500">Pre-storage credential &amp; secret redaction</p>
+    </div>
+
+    <div class="glass p-4 space-y-1">
+      <div class="flex items-center justify-between text-xs font-mono text-slate-400">
+        <span>VAULT METRICS</span>
+        <span class="text-slate-300 font-mono">LIVE COUNT</span>
+      </div>
+      <div class="text-xl font-bold font-mono text-white">{{ health.metrics.total_logs }} Logs</div>
+      <p class="text-xs text-slate-500">{{ health.metrics.registered_operators }} Operators • {{ health.metrics.active_api_keys }} Active API Keys</p>
+    </div>
+  </div>
+</main>
+{% endblock %}

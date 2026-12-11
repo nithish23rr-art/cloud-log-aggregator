@@ -18,4 +18,4 @@ WORKDIR /app/app
 EXPOSE 5000
 ENV PYTHONUNBUFFERED=1
 
-CMD ["python", "app.py"]
+CMD ["gunicorn", "--worker-class", "gthread", "--workers", "1", "--threads", "4", "--bind", "0.0.0.0:5000", "app:app"]

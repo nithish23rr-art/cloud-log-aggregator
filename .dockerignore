@@ -5,4 +5,9 @@ venv/
 .git/
 *.db
 logs/
+*.sqlite3
+.git
+instance/
+tests/
+
 

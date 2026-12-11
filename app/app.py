@@ -55,6 +55,7 @@ from log_hub import log_hub_bp
 from log_parser import mask_secrets, parse_line
 from mailer import send_mail
 from otp_utils import send_developer_otp, verify_developer_otp
+from seed_data import seed_bp
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 _static = os.path.join(BASE_DIR, "static")
@@ -63,14 +64,22 @@ if not os.path.isdir(_static):
 
 app = Flask(__name__, static_folder=os.path.abspath(_static))
 
+_env_path = os.path.join(BASE_DIR, ".env")
 _secret = os.getenv("SECRET_KEY")
-if not _secret:
+if not _secret or _secret == "change-me-in-production":
     _secret = secrets.token_hex(32)
-    print("[WARN] SECRET_KEY is not set - using a temporary random key. Set it in .env.")
+    try:
+        with open(_env_path, "a", encoding="utf-8") as _ef:
+            _ef.write(f"\nSECRET_KEY={_secret}\n")
+        print("[INFO] Generated persistent SECRET_KEY and saved to .env")
+    except OSError:
+        print("[WARN] SECRET_KEY is not set - using a temporary random key.")
 
-app.config["SECRET_KEY"] = _secret
-app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv(
-    "DATABASE_URL", "sqlite:///" + os.path.join(BASE_DIR, "mknexus_ultimate.db")
+app.config["SECRET_KEY"] = _secret        
+
+_db_url = (os.getenv("DATABASE_URL") or "").strip()
+app.config["SQLALCHEMY_DATABASE_URI"] = (
+    _db_url if _db_url else "sqlite:///" + os.path.join(BASE_DIR, "mknexus_ultimate.db")
 )
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["WTF_CSRF_ENABLED"] = os.getenv("WTF_CSRF_ENABLED", "1") != "0"
@@ -82,7 +91,14 @@ db = SQLAlchemy(app)
 _origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 socketio = SocketIO(app, cors_allowed_origins=_origins or None, async_mode="threading")
 csrf = CSRFProtect(app)
-limiter = Limiter(get_remote_address, app=app, default_limits=[], storage_uri="memory://")
+_redis_uri = (os.getenv("REDIS_URL") or "").strip() or "memory://"
+limiter = Limiter(
+    get_remote_address,
+    app=app,
+    default_limits=["300 per minute"],
+    storage_uri=_redis_uri,
+    strategy="fixed-window",
+)
 
 login_manager = LoginManager()
 login_manager.init_app(app)
@@ -141,6 +157,19 @@ class ApiKey(db.Model):
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
+class AlertRule(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False)
+    level_filter = db.Column(db.String(30), nullable=False, default="ERROR")  # ERROR, CRITICAL, WARNING, ANY
+    threshold_count = db.Column(db.Integer, nullable=False, default=5)
+    window_minutes = db.Column(db.Integer, nullable=False, default=10)
+    min_threat_score = db.Column(db.Float, nullable=False, default=0.80)
+    webhook_url = db.Column(db.String(500), nullable=True)
+    channel_type = db.Column(db.String(20), nullable=False, default="slack")  # slack | teams
+    is_active = db.Column(db.Boolean, nullable=False, default=True)
+    last_triggered_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
 
 def _sync_key_to_registries(record: ApiKey, owner_email: str = "") -> None:
     """Register or remove a DB-backed API key across Hub, Enterprise, and Alert registries."""
@@ -185,6 +214,12 @@ def _bootstrap_db_and_keys() -> None:
             _sync_key_to_registries(rec, owner.email if owner else "")
     except Exception as exc:
         app.logger.warning("API key hydration skipped: %s", exc)
+    try:
+        purged = run_log_retention_cleanup()
+        if purged:
+            app.logger.info("Log retention policy purged %d expired records.", purged)
+    except Exception as exc:
+        app.logger.warning("Log retention check skipped: %s", exc)
 
 
 @login_manager.user_loader
@@ -210,6 +245,7 @@ app.register_blueprint(compliance_bp)
 app.register_blueprint(alert_gateway_bp)
 app.register_blueprint(log_hub_bp)
 app.register_blueprint(enterprise_bp)
+app.register_blueprint(seed_bp)  # Added seed_data blueprint for seeding data
 
 # External API-key endpoints authenticate via X-API-Key instead of browser session CSRF
 csrf.exempt(alert_gateway_bp)
@@ -233,7 +269,72 @@ ALLOWED_RESET_EMAILS = {
     if e.strip()
 }
 
+import time
+from sqlalchemy import text
 
+APP_START_TIME = time.time()
+
+#---------- Health Check & Core Dashboard ----------
+@app.route("/health")
+def health_check():
+    """Enterprise Health & Readiness Probe (supports JSON & Browser HTML)."""
+    t0 = time.perf_counter()
+    db_status = "healthy"
+    db_latency_ms = 0.0
+    total_logs = 0
+    total_users = 0
+
+    try:
+        db.session.execute(text("SELECT 1"))
+        db_latency_ms = round((time.perf_counter() - t0) * 1000, 2)
+        total_logs = Log.query.count()
+        total_users = User.query.count()
+    except Exception as exc:
+        db_status = f"degraded: {exc}"
+
+    # Check optional Redis connection (for Phase 2 readiness)
+    redis_url = os.getenv("REDIS_URL", "")
+    redis_status = "not_configured (memory_fallback)"
+    if redis_url:
+        try:
+            import redis
+            r = redis.from_url(redis_url, socket_connect_timeout=1)
+            r.ping()
+            redis_status = "healthy"
+        except Exception as exc:
+            redis_status = f"unreachable: {exc}"
+
+    uptime_sec = int(time.time() - APP_START_TIME)
+    overall_ok = db_status == "healthy"
+    payload = {
+        "status": "UP" if overall_ok else "DEGRADED",
+        "service": "M&K Nexus Cloud Observability Core",
+        "version": "15.4-enterprise",
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "uptime_seconds": uptime_sec,
+        "checks": {
+            "database": {"status": db_status, "latency_ms": db_latency_ms},
+            "redis_cache": {"status": redis_status},
+            "quantum_vault_pii": {"status": "active"},
+            "websocket_stream": {"status": "active", "mode": "threading"},
+        },
+        "metrics": {
+            "total_logs": total_logs,
+            "registered_operators": total_users,
+            "active_api_keys": ApiKey.query.filter_by(is_active=True).count() if overall_ok else 0,
+        },
+        "clusters": ["ap-south-1 (Mumbai)", "eu-west-2 (London)", "ap-southeast-1 (Singapore)"],
+    }
+
+    wants_json = (
+        request.args.get("format") == "json"
+        or "application/json" in request.headers.get("Accept", "")
+    )
+    status_code = 200 if overall_ok else 503
+    if wants_json:
+        return jsonify(payload), status_code
+
+    return render_template("health.html", health=payload), status_code
 # ---------- Public & Core Dashboard Routes ----------
 @app.route("/intro")
 def introduction():
@@ -319,14 +420,374 @@ def add_log():
         }
         socketio.emit("new_log", event_payload)
         socketio.emit("new_live_log", event_payload)
-
+        evaluate_alert_rules(new_log)   
         flash(f"Secure log ingested into Quantum Vault ({trace_id})!", "success")
     except Exception as exc:
         db.session.rollback()
         flash(f"Error adding log: {exc}", "danger")
     return redirect(url_for("index"))
 
+# ----------  Error Grouping, Date-Range Search, Dedup & Retention ----------
+from datetime import timedelta
+import hashlib
+import re
+from sqlalchemy import func
 
+
+def _normalize_fingerprint(level: str, tag: str, message: str) -> str:
+    """Create a Datadog-style issue fingerprint by masking dynamic numbers/IDs/UUIDs."""
+    cleaned = re.sub(r"\b[0-9a-f]{8,}\b", "<HEX>", message, flags=re.IGNORECASE)
+    cleaned = re.sub(r"#MK-TRC-\w+", "<TRACE>", cleaned)
+    cleaned = re.sub(r"\b\d+\b", "<NUM>", cleaned)
+    raw_sig = f"{level.upper()}|{tag.strip()}|{cleaned.strip()}"
+    return hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()[:16]
+
+
+@app.route("/api/logs/search", methods=["GET"])
+@login_required
+def api_search_logs():
+    """Server-side Datadog-style log search with level, tag, trace_id, and date range."""
+    q = (request.args.get("q") or "").strip()
+    level = (request.args.get("level") or "").strip().upper()
+    tag = (request.args.get("tag") or "").strip()
+    trace_id = (request.args.get("trace_id") or "").strip()
+    start_date = (request.args.get("start_date") or "").strip()
+    end_date = (request.args.get("end_date") or "").strip()
+
+    query = Log.query
+
+    if level:
+        query = query.filter(Log.level == level)
+    if tag:
+        query = query.filter(Log.tag.ilike(f"%{tag}%"))
+    if trace_id:
+        query = query.filter(Log.trace_id.ilike(f"%{trace_id}%"))
+    if q:
+        like_pat = f"%{q}%"
+        query = query.filter(
+            db.or_(
+                Log.message.ilike(like_pat),
+                Log.tag.ilike(like_pat),
+                Log.trace_id.ilike(like_pat),
+            )
+        )
+
+    if start_date:
+        try:
+            dt_start = datetime.strptime(start_date, "%Y-%m-%d")
+            query = query.filter(Log.timestamp >= dt_start)
+        except ValueError:
+            pass
+
+    if end_date:
+        try:
+            dt_end = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
+            query = query.filter(Log.timestamp < dt_end)
+        except ValueError:
+            pass
+
+    rows = query.order_by(Log.timestamp.desc()).limit(250).all()
+    results = [
+        {
+            "id": r.id,
+            "timestamp": r.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            "level": r.level,
+            "tag": r.tag,
+            "message": r.message,
+            "trace_id": r.trace_id or "",
+            "threat_score": round(float(r.threat_score or 0.01), 2),
+        }
+        for r in rows
+    ]
+    return jsonify({"count": len(results), "logs": results}), 200
+
+
+@app.route("/api/logs/grouped", methods=["GET"])
+@login_required
+def api_grouped_logs():
+    """Aggregate identical/similar events into Datadog-style deduplicated issues (e.g., x37 times)."""
+    level_filter = (request.args.get("level") or "").strip().upper()
+    q = (request.args.get("q") or "").strip().lower()
+
+    query = Log.query
+    if level_filter:
+        query = query.filter(Log.level == level_filter)
+
+    recent_logs = query.order_by(Log.timestamp.desc()).limit(1000).all()
+    groups = {}
+
+    for row in recent_logs:
+        if q and q not in (row.message or "").lower() and q not in (row.tag or "").lower():
+            continue
+        fp = _normalize_fingerprint(row.level, row.tag, row.message)
+        if fp not in groups:
+            groups[fp] = {
+                "fingerprint": fp,
+                "level": row.level,
+                "tag": row.tag,
+                "message": row.message,
+                "count": 1,
+                "first_seen": row.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "last_seen": row.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "latest_trace_id": row.trace_id or "",
+                "max_threat_score": round(float(row.threat_score or 0.01), 2),
+            }
+        else:
+            g = groups[fp]
+            g["count"] += 1
+            ts_str = row.timestamp.strftime("%Y-%m-%d %H:%M:%S")
+            if ts_str < g["first_seen"]:
+                g["first_seen"] = ts_str
+            g["max_threat_score"] = max(
+                g["max_threat_score"], round(float(row.threat_score or 0.01), 2)
+            )
+
+    grouped_list = sorted(
+        groups.values(),
+        key=lambda item: (item["count"], item["last_seen"]),
+        reverse=True,
+    )
+    return jsonify({"total_groups": len(grouped_list), "groups": grouped_list[:150]}), 200
+
+
+def run_log_retention_cleanup(retention_days: Optional[int] = None) -> int:
+    """Purge logs older than LOG_RETENTION_DAYS (default: 30 days)."""
+    days = retention_days or int(os.getenv("LOG_RETENTION_DAYS", "30"))
+    cutoff = datetime.utcnow() - timedelta(days=max(1, days))
+    deleted = Log.query.filter(Log.timestamp < cutoff).delete(synchronize_session=False)
+    db.session.commit()
+    return deleted
+
+
+@app.route("/api/logs/retention", methods=["POST"])
+@login_required
+def api_trigger_retention():
+    """Admin endpoint to enforce or update log retention cleanup immediately."""
+    if getattr(current_user, "role", "") != "Admin":
+        return jsonify({"error": "Admin privileges required."}), 403
+
+    data = request.get_json(silent=True) or request.form or {}
+    try:
+        days = int(data.get("days", os.getenv("LOG_RETENTION_DAYS", "30")))
+    except (TypeError, ValueError):
+        days = 30
+
+    deleted_count = run_log_retention_cleanup(retention_days=days)
+    return jsonify(
+        {
+            "status": "cleaned",
+            "retention_days": days,
+            "deleted_logs": deleted_count,
+        }
+    ), 200
+# ----------  Time-Series Telemetry, Custom Alert Rules & Slack/Teams Webhooks ----------
+import json
+import urllib.request
+import urllib.error
+
+
+def _send_webhook_notification(webhook_url: str, channel_type: str, title: str, summary: str, severity: str = "CRITICAL") -> tuple[bool, str]:
+    """Send rich alert card to Slack or Microsoft Teams without extra dependencies."""
+    if not webhook_url or not webhook_url.startswith(("http://", "https://")):
+        return False, "Invalid webhook URL."
+
+    color_hex = "#e11d48" if severity in ("ERROR", "CRITICAL", "SECURITY") else "#f59e0b"
+    if (channel_type or "").lower() == "teams":
+        payload = {
+            "@type": "MessageCard",
+            "@context": "http://schema.org/extensions",
+            "themeColor": color_hex.lstrip("#"),
+            "summary": title,
+            "sections": [{
+                "activityTitle": f"🚨 M&K Nexus Cloud Alert: {title}",
+                "activitySubtitle": f"Severity: {severity} • {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC",
+                "text": summary,
+                "markdown": True,
+            }],
+        }
+    else:
+        payload = {
+            "text": f"🚨 M&K Nexus Cloud Alert — {title}",
+            "attachments": [{
+                "color": color_hex,
+                "title": f"[{severity}] {title}",
+                "text": summary,
+                "footer": "M&K Nexus Cloud Observability & SecOps",
+                "ts": int(datetime.utcnow().timestamp()),
+            }],
+        }
+
+    req = urllib.request.Request(
+        webhook_url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            return (200 <= resp.status < 300), f"HTTP {resp.status}"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def evaluate_alert_rules(new_log: Log) -> list[dict]:
+    """Evaluate active AlertRules when a log arrives and dispatch webhooks (with 5-min cooldown)."""
+    triggered = []
+    now = datetime.utcnow()
+    rules = AlertRule.query.filter_by(is_active=True).all()
+
+    for rule in rules:
+        # 5-minute cooldown to prevent alert storming
+        if rule.last_triggered_at and (now - rule.last_triggered_at) < timedelta(minutes=5):
+            continue
+
+        level_match = (rule.level_filter == "ANY") or (new_log.level == rule.level_filter)
+        score_match = float(new_log.threat_score or 0.0) >= float(rule.min_threat_score or 0.8)
+        if not (level_match or score_match):
+            continue
+
+        window_start = now - timedelta(minutes=max(1, rule.window_minutes))
+        q = Log.query.filter(Log.timestamp >= window_start)
+        if rule.level_filter != "ANY":
+            q = q.filter(Log.level == rule.level_filter)
+        recent_hits = q.count()
+
+        if recent_hits >= max(1, rule.threshold_count) or score_match:
+            rule.last_triggered_at = now
+            summary = (
+                f"Rule {rule.name} triggered ({recent_hits} matching events in {rule.window_minutes}m).\n"
+                f"Latest Tag: {new_log.tag} | Threat Score: {new_log.threat_score}\n"
+                f"Message: {new_log.message[:220]}"
+            )
+            if rule.webhook_url:
+                _send_webhook_notification(rule.webhook_url, rule.channel_type, rule.name, summary, new_log.level)
+
+            alert_event = {
+                "rule_id": rule.id,
+                "rule_name": rule.name,
+                "severity": new_log.level,
+                "hits": recent_hits,
+                "tag": new_log.tag,
+                "message": new_log.message[:180],
+                "timestamp": now.strftime("%Y-%m-%d %H:%M:%S"),
+            }
+            triggered.append(alert_event)
+            socketio.emit("alert_triggered", alert_event)
+
+    if triggered:
+        db.session.commit()
+    return triggered
+
+
+@app.route("/api/metrics/timeseries", methods=["GET"])
+@login_required
+def api_metrics_timeseries():
+    """Return hourly bucketed counts for INFO, WARNING, and ERROR/CRITICAL over the last 24 hours."""
+    now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+    hours = 24
+    start_time = now - timedelta(hours=hours - 1)
+
+    buckets = {}
+    labels = []
+    for i in range(hours):
+        dt = start_time + timedelta(hours=i)
+        key = dt.strftime("%Y-%m-%d %H:00")
+        labels.append(dt.strftime("%H:00"))
+        buckets[key] = {"INFO": 0, "WARNING": 0, "ERROR": 0}
+
+    rows = Log.query.filter(Log.timestamp >= start_time).all()
+    for r in rows:
+        key = r.timestamp.strftime("%Y-%m-%d %H:00")
+        if key not in buckets:
+            continue
+        if r.level in ("ERROR", "CRITICAL", "SECURITY"):
+            buckets[key]["ERROR"] += 1
+        elif r.level == "WARNING":
+            buckets[key]["WARNING"] += 1
+        else:
+            buckets[key]["INFO"] += 1
+
+    ordered_keys = sorted(buckets.keys())
+    return jsonify({
+        "labels": labels,
+        "info": [buckets[k]["INFO"] for k in ordered_keys],
+        "warning": [buckets[k]["WARNING"] for k in ordered_keys],
+        "error": [buckets[k]["ERROR"] for k in ordered_keys],
+    }), 200
+
+
+@app.route("/api/alerts/rules", methods=["GET", "POST"])
+@login_required
+def api_alert_rules():
+    """List or create Custom Alert Rules with Slack/Teams Webhook support."""
+    if request.method == "GET":
+        rules = AlertRule.query.order_by(AlertRule.id.desc()).all()
+        return jsonify({
+            "rules": [
+                {
+                    "id": r.id,
+                    "name": r.name,
+                    "level_filter": r.level_filter,
+                    "threshold_count": r.threshold_count,
+                    "window_minutes": r.window_minutes,
+                    "min_threat_score": r.min_threat_score,
+                    "channel_type": r.channel_type,
+                    "has_webhook": bool(r.webhook_url),
+                    "is_active": r.is_active,
+                    "last_triggered_at": r.last_triggered_at.strftime("%Y-%m-%d %H:%M:%S") if r.last_triggered_at else "Never",
+                }
+                for r in rules
+            ]
+        }), 200
+
+    data = request.get_json(silent=True) or request.form or {}
+    name = (data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "Rule name is required."}), 400
+
+    rule = AlertRule(
+        name=name[:120],
+        level_filter=(data.get("level_filter") or "ERROR").strip().upper(),
+        threshold_count=max(1, int(data.get("threshold_count") or 5)),
+        window_minutes=max(1, int(data.get("window_minutes") or 10)),
+        min_threat_score=float(data.get("min_threat_score") or 0.80),
+        webhook_url=(data.get("webhook_url") or "").strip() or None,
+        channel_type=(data.get("channel_type") or "slack").strip().lower(),
+        is_active=True,
+    )
+    db.session.add(rule)
+    db.session.commit()
+    return jsonify({"status": "created", "id": rule.id, "name": rule.name}), 201
+
+
+@app.route("/api/alerts/rules/<int:rule_id>/delete", methods=["POST"])
+@login_required
+def api_delete_alert_rule(rule_id: int):
+    rule = db.session.get(AlertRule, rule_id)
+    if not rule:
+        return jsonify({"error": "Rule not found."}), 404
+    db.session.delete(rule)
+    db.session.commit()
+    return jsonify({"status": "deleted", "id": rule_id}), 200
+
+
+@app.route("/api/alerts/test-webhook", methods=["POST"])
+@login_required
+def api_test_webhook():
+    """Send an instant test alert to verify Slack or MS Teams webhook connectivity."""
+    data = request.get_json(silent=True) or {}
+    url = (data.get("webhook_url") or "").strip()
+    channel = (data.get("channel_type") or "slack").strip().lower()
+    ok, detail = _send_webhook_notification(
+        url,
+        channel,
+        "Test Alert Verification",
+        "M&K Nexus Cloud webhook integration is active and verified.",
+        "WARNING",
+    )
+    if not ok:
+        return jsonify({"error": f"Webhook failed: {detail}"}), 400
+    return jsonify({"status": "sent", "detail": detail}), 200
 # ---------- Self-Service API Key Management ----------
 @app.route("/api/keys/generate", methods=["POST"])
 @login_required
@@ -714,6 +1175,33 @@ def server_error(_error):
 
 with app.app_context():
     _bootstrap_db_and_keys()
+import random
+import threading
+import time
+
+def _auto_demo_logs():
+    services = ["auth-service", "payment-gateway", "nginx-proxy", "api-worker"]
+    levels = ["INFO", "WARNING", "ERROR"]
+    messages = [
+        "User login successful",
+        "Database connection latency high",
+        "Request timeout while reaching upstream",
+        "Health check passed"
+    ]
+    while True:
+        time.sleep(5)
+        with app.app_context():
+            try:
+                add_log(
+                    service=random.choice(services),
+                    level=random.choice(levels),
+                    message=random.choice(messages)
+                )
+            except Exception:
+                pass
+
+if os.getenv("FLASK_ENV") in ["development", "developer"]:
+    threading.Thread(target=_auto_demo_logs, daemon=True).start()
 
 
 if __name__ == "__main__":

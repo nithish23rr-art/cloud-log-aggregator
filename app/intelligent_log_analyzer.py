@@ -127,6 +127,7 @@ class IntelligentLogAnalyzer:
 
         return {
             "total_logs": total,
+            "total_logs_analyzed": total,
             "cluster_threat_index": cluster_threat_index,
             "risk_status": risk_status,
             "redacted_secrets": redacted_count,

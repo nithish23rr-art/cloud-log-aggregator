@@ -2,8 +2,10 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = 'mk-nexus-cloud'
-        TAG = 'latest'
+        SECRET_KEY   = credentials('NEXUS_SECRET_KEY')
+        DATABASE_URL = credentials('NEXUS_DB_URL')
+        REDIS_URL    = 'redis://redis:6379/0'
+        FLASK_ENV    = 'production'
     }
 
     stages {
@@ -28,46 +30,42 @@ pipeline {
 
         stage('Run Tests') {
             steps {
-                echo '[*] Running API / analyzer unit tests...'
+                echo '[*] Running Pytest suite (19 unit & security tests)...'
                 sh '''
                     . venv/bin/activate
-                    python -m unittest discover -s tests -v
+                    WTF_CSRF_ENABLED=0 python -m pytest -v
                 '''
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Deploy Production Stack') {
             steps {
-                echo '[*] Building Docker container image for M&K Nexus Cloud...'
-                sh "docker build -t ${IMAGE_NAME}:${TAG} ."
-            }
-        }
-
-        stage('Deploy to Production Mesh') {
-            steps {
-                withCredentials([file(credentialsId: 'mk-nexus-env', variable: 'ENV_FILE')]) {
-                echo '[*] Deploying containerized service to multi-region cloud mesh...'
+                echo '[*] Generating secure app/.env from Jenkins Credentials and deploying 4-container stack...'
                 sh '''
-                    # Stop existing container if running
+                    cat <<EOF > app/.env
+SECRET_KEY=${SECRET_KEY}
+DATABASE_URL=${DATABASE_URL}
+REDIS_URL=${REDIS_URL}
+FLASK_ENV=${FLASK_ENV}
+EOF
+                    # Stop legacy single container if it exists
                     docker stop mk-nexus-app || true
                     docker rm mk-nexus-app || true
-                    
-                    # Run new container instance using built image
-                    docker run -d --name mk-nexus-app -p 5000:5000 --env-file "$ENV_FILE" ${IMAGE_NAME}:${TAG}
-                    echo '[*] Deployment completed successfully! M&K Nexus Cloud is live.'
+
+                    # Build and start PostgreSQL, Redis, Web App, and Nginx
+                    docker compose up -d --build
+                    echo '[*] Deployment completed successfully! M&K Nexus Cloud 4-container stack is live.'
                 '''
-                }
             }
         }
-
     }
 
     post {
         success {
-            echo '[SUCCESS] Pipeline executed seamlessly. Tests passed and container deployed.'
+            echo '[SUCCESS] Pipeline executed seamlessly. Tests passed and multi-container stack deployed.'
         }
         failure {
-            echo '[FAILURE] Pipeline failed during execution. Initiating automated roll-back.'
+            echo '[FAILURE] Pipeline failed during execution. Check Console Output for details.'
         }
     }
 }

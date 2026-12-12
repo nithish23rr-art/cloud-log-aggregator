@@ -14,3 +14,6 @@ anthropic>=0.34.0
 # Production WSGI / WebSocket Server (for Linux / Docker / Cloud deployment)
 gunicorn>=21.2.0
 simple-websocket>=1.0.0
+psycopg2-binary>=2.9.10
+redis>=5.2.1
+python-dotenv>=1.0.1

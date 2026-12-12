@@ -37,6 +37,7 @@ from flask_socketio import SocketIO, emit
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 load_dotenv()
 
@@ -63,6 +64,7 @@ if not os.path.isdir(_static):
     _static = os.path.join(BASE_DIR, "..", "static")
 
 app = Flask(__name__, static_folder=os.path.abspath(_static))
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
 _env_path = os.path.join(BASE_DIR, ".env")
 _secret = os.getenv("SECRET_KEY")
@@ -85,7 +87,9 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["WTF_CSRF_ENABLED"] = os.getenv("WTF_CSRF_ENABLED", "1") != "0"
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = os.getenv("SESSION_COOKIE_SECURE", "0") == "1"
+app.config["SESSION_COOKIE_SECURE"] = (
+    os.getenv("FLASK_ENV") == "production" or os.getenv("SESSION_COOKIE_SECURE", "0") == "1"
+)
 
 db = SQLAlchemy(app)
 _origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]

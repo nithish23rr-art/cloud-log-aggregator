@@ -9,5 +9,5 @@ logs/
 .git
 instance/
 tests/
-
+backups/
 

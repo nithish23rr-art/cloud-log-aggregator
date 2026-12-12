@@ -248,7 +248,7 @@ def _read_remote(url: str, token: Optional[str]) -> Tuple[List[str], List[Dict[s
     file_lines = file_lines[-MAX_LINES_PER_FILE:]
     return file_lines, [{"type": "remote", "name": url, "lines": len(file_lines)}]
 
-
+@log_hub_bp.route("/api/v1/hub/pull", methods=["POST", "GET"])
 @log_hub_bp.route("/api/v3/hub/pull", methods=["POST", "GET"])
 def pull_company_logs():
     """API-key-only pull: collector reads company's configured log source and categorizes it."""
